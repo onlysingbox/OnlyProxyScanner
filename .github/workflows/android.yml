@@ -9,17 +9,21 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: only-proxy-scanner-release
+  cancel-in-progress: true
+
 jobs:
   build:
     name: Build signed Android Release APK
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - name: Download source archive (avoid Git SHA-256 checkout incompatibility)
         shell: bash
         run: |
           set -euo pipefail
-          curl --fail --location --retry 3 \
+          curl --fail --location --retry 3 --retry-delay 2 \
             "https://api.github.com/repos/onlysingbox/OnlyProxyScanner/tarball/${GITHUB_SHA}" \
             --output /tmp/source.tar.gz
           tar -xzf /tmp/source.tar.gz --strip-components=1 -C "${GITHUB_WORKSPACE}"
@@ -30,18 +34,27 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Build signed release APK with Gradle 8.9
-        uses: gradle/gradle-build-action@v3
+      - name: Set up Gradle 8.9 with caching
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-          arguments: assembleRelease --no-daemon --stacktrace
 
-      - name: Rename release APK
+      - name: Build signed release APK
         shell: bash
         run: |
           set -euo pipefail
+          gradle --version
+          gradle assembleRelease --no-daemon --stacktrace --console=plain
+
+      - name: Verify and rename release APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
           mkdir -p release
-          cp app/build/outputs/apk/release/app-release.apk "release/OnlyProxyScanner-v1.0.${GITHUB_RUN_NUMBER}-release.apk"
+          cp "$APK" "release/OnlyProxyScanner-v1.0.${GITHUB_RUN_NUMBER}-release.apk"
+          ls -lh release/
 
       - name: Upload release APK artifact
         uses: actions/upload-artifact@v4
