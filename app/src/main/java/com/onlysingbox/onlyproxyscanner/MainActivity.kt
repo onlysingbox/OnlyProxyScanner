@@ -53,7 +53,10 @@ fun ProxyScannerScreen(){
     var scanning by remember{mutableStateOf(false)}
     var message by remember{mutableStateOf(if(initial.first.isEmpty())"پروکسی وارد کنید یا منابع را جستجو کنید." else "اطلاعات قبلی بازیابی شد؛ اسکن را ادامه دهید.")}
     var job by remember{mutableStateOf<Job?>(null)}
-    var filter by remember{mutableStateOf("همه")}
+    var protocolFilter by remember{mutableStateOf("همه")}
+    var statusFilter by remember{mutableStateOf("همه")}
+    var sourceFilter by remember{mutableStateOf("همه")}
+    var showClearConfirm by remember{mutableStateOf(false)}
     var showImport by remember{mutableStateOf(false)}
     var text by remember{mutableStateOf("")}
     var fallback by remember{mutableStateOf("HTTP")}
@@ -110,15 +113,21 @@ fun ProxyScannerScreen(){
                     OutlinedButton(onClick={filePicker.launch(arrayOf("text/plain","text/*","application/octet-stream"))},enabled=!scanning,modifier=Modifier.weight(1f)){Text("انتخاب فایل TXT")}
                 }
                 OutlinedButton(onClick={job?.cancel();message="درخواست توقف ارسال شد."},enabled=scanning,modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text("توقف عملیات")}
+                OutlinedButton(onClick={showClearConfirm=true},enabled=!scanning&&proxies.isNotEmpty(),modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text("پاک کردن همه سرورها")}
                 Text(message,style=MaterialTheme.typography.bodyMedium)
-                Text("تفکیک نوع پروکسی",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
+                Text("نوع پروکسی",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
                 Row(horizontalArrangement=Arrangement.spacedBy(3.dp)){
-                    listOf("همه","HTTP","HTTPS","SOCKS4","SOCKS5").forEach{k->FilterChip(selected=filter==k,onClick={filter=k},label={Text(k)})}
+                    listOf("همه","HTTP","HTTPS","SOCKS4","SOCKS5").forEach{k->FilterChip(selected=protocolFilter==k,onClick={protocolFilter=k},label={Text(k)})}
                 }
+                Text("وضعیت سرور",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
                 Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){
-                    listOf("فعال","غیرفعال").forEach{k->FilterChip(selected=filter==k,onClick={filter=k},label={Text(k)})}
+                    listOf("همه","فعال","غیرفعال").forEach{k->FilterChip(selected=statusFilter==k,onClick={statusFilter=k},label={Text(k)})}
                 }
-                val visible=proxies.filter{(filter=="همه"||it.protocol==filter||it.status==filter)&&(filter!="فعال"&&filter!="غیرفعال"||it.status==filter)}
+                Text("منبع سرور",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
+                Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                    listOf("همه","ورود دستی","منابع عمومی").forEach{k->FilterChip(selected=sourceFilter==k,onClick={sourceFilter=k},label={Text(k)})}
+                }
+                val visible=proxies.filter{(protocolFilter=="همه"||it.protocol==protocolFilter)&&(statusFilter=="همه"||it.status==statusFilter)&&(sourceFilter=="همه"||it.source==sourceFilter)}
                 if(visible.isEmpty())Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){Text("موردی برای نمایش نیست.")}
                 else LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)){items(visible,key={it.protocol+":"+it.address}){p->ProxyRow(p){clipboard.setText(AnnotatedString(p.address))}}}
                 Text("HTTPS یعنی TLS تا خود پروکسی؛ HTTP با CONNECT و SOCKS4/5 با handshake مخصوص تست می‌شوند.",style=MaterialTheme.typography.bodySmall)
@@ -126,6 +135,7 @@ fun ProxyScannerScreen(){
             }
         }
     }
+    if(showClearConfirm)AlertDialog(onDismissRequest={showClearConfirm=false},title={Text("پاک کردن همه سرورها؟")},text={Text("تمام سرورهای دستی و منابع عمومی و نتایج آزمایش از فهرست حذف می‌شوند.")},confirmButton={TextButton(onClick={proxies=emptyList();scanned=0;persist();message="همه سرورها پاک شدند.";showClearConfirm=false}){Text("پاک کردن همه")}},dismissButton={TextButton(onClick={showClearConfirm=false}){Text("انصراف")}})
     if(showImport)AlertDialog(onDismissRequest={showImport=false},title={Text("ورود پروکسی از هر منبع")},text={
         Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
             Text("هر خط یک آدرس؛ پیشوند پروتکل به‌صورت خودکار تشخیص داده می‌شود. برای IP:PORT نوع پیش‌فرض را انتخاب کنید.")
