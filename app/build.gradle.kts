@@ -10,8 +10,16 @@ android {
         applicationId = "com.onlysingbox.onlyproxyscanner"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1)
+        versionName = "1.0.$versionCode"
+    }
+    buildTypes {
+        getByName("release") {
+            // Signed with the standard Android debug key so this release APK
+            // can be installed for testing. Use a private upload key for Play Store.
+            signingConfig = signingConfigs.getByName("debug")
+            isMinifyEnabled = false
+        }
     }
     buildFeatures { compose = true }
     compileOptions {
