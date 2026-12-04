@@ -4,7 +4,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.URL
@@ -17,6 +20,8 @@ import javax.net.ssl.SSLSocketFactory
 private data class ProxySource(val url: String, val protocol: String)
 
 object ProxyScanner {
+    // Public proxy feeds hosted on GitHub. BlockaNet does not publish a documented
+    // raw-list/API endpoint; do not scrape or reverse-engineer its proprietary app.
     private val sources = listOf(
         ProxySource("https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/http.txt", "HTTP"),
         ProxySource("https://raw.githubusercontent.com/jetkai/proxy-list/main/online-proxies/txt/proxies-http.txt", "HTTP"),
@@ -27,15 +32,20 @@ object ProxyScanner {
     )
 
     suspend fun fetchProxies(): List<ProxyItem> = withContext(Dispatchers.IO) {
+        val context = currentCoroutineContext()
         val output = linkedSetOf<Triple<String, Int, String>>()
         sources.forEach { source ->
-            runCatching {
-                val connection = URL(source.url).openConnection()
-                connection.connectTimeout = 8000
-                connection.readTimeout = 10000
-                connection.setRequestProperty("User-Agent", "OnlyProxyScanner/1.0")
-                BufferedReader(InputStreamReader(connection.getInputStream())).useLines { lines ->
+            context.ensureActive()
+            var connection: HttpURLConnection? = null
+            try {
+                connection = (URL(source.url).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 8000
+                    readTimeout = 5000
+                    setRequestProperty("User-Agent", "OnlyProxyScanner/1.1")
+                }
+                BufferedReader(InputStreamReader(connection.inputStream)).useLines { lines ->
                     lines.forEach { raw ->
+                        context.ensureActive()
                         val candidate = raw.trim().substringAfter("://", raw.trim()).substringBefore("/")
                         val parts = candidate.split(":")
                         if (parts.size == 2) {
@@ -48,6 +58,12 @@ object ProxyScanner {
                         }
                     }
                 }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // A failed feed must not prevent the remaining GitHub feeds from loading.
+            } finally {
+                connection?.disconnect()
             }
         }
         output.take(600).map { ProxyItem(it.first, it.second, it.third) }
@@ -59,9 +75,11 @@ object ProxyScanner {
             val completed = AtomicInteger(0)
             coroutineScope {
                 items.chunked(30).forEach { batch ->
+                    currentCoroutineContext().ensureActive()
                     batch.map { item ->
                         async(Dispatchers.IO) {
                             val latency = testConnect(item.host, item.port, item.protocol)
+                            currentCoroutineContext().ensureActive()
                             results.add(item.copy(latency = latency, status = if (latency == null) "بدون پاسخ" else "فعال"))
                             val done = completed.incrementAndGet()
                             withContext(Dispatchers.Main) { progress(done, items.size) }
