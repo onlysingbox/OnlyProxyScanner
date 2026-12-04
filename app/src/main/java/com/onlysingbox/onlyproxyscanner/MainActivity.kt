@@ -73,9 +73,9 @@ fun ProxyScannerScreen(){
     val pending=proxies.count{it.status=="در انتظار"||it.status=="در صف آزمایش"}
 
     fun persist(){saveSaved(context,proxies,scanned)}
-    fun runPending(){
+    fun runPending(source:List<ProxyItem> = proxies){
         if(scanning)return
-        val queue=proxies.filter{it.status=="در انتظار"||it.status=="در صف آزمایش"}
+        val queue=source.filter{it.status=="در انتظار"||it.status=="در صف آزمایش"}
         if(queue.isEmpty()){message=if(proxies.isEmpty())"ابتدا منابع را جستجو کنید." else "همه سرورها بررسی شده‌اند.";return}
         scanning=true
         message="ادامه اسکن "+queue.size+" سرور بررسی‌نشده..."
@@ -121,8 +121,8 @@ fun ProxyScannerScreen(){
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp),modifier=Modifier.fillMaxWidth()){
                     OutlinedButton(onClick={
                         if(!scanning&&proxies.isNotEmpty()){
-                            proxies=proxies.map{it.copy(latency=null,status="در انتظار")}
-                            scanned=0;persist();message="همه سرورها از ابتدا در صف بررسی قرار گرفتند.";runPending()
+                            val resetItems=proxies.map{it.copy(latency=null,status="در انتظار")}
+                            proxies=resetItems;scanned=0;persist();message="همه سرورها از ابتدا در صف بررسی قرار گرفتند.";runPending(resetItems)
                         }
                     },enabled=!scanning&&proxies.isNotEmpty(),modifier=Modifier.weight(1f)){Text("شروع از اول")}
                     OutlinedButton(onClick={
