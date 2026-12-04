@@ -100,7 +100,7 @@ object ProxyScanner {
         val raw=socket(host,port)
         val s:Socket=if(tls)try{(SSLSocketFactory.getDefault().createSocket(raw,host,port,true) as SSLSocket).apply{soTimeout=3500;startHandshake()}}catch(e:Exception){raw.close();throw e}else raw
         s.use{
-            it.getOutputStream().write("CONNECT example.com:443 HTTP/1.1\\r\\nHost: example.com:443\\r\\nProxy-Connection: close\\r\\n\\r\\n".toByteArray(Charsets.US_ASCII))
+            it.getOutputStream().write("CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\nProxy-Connection: close\r\n\r\n".toByteArray(Charsets.US_ASCII))
             it.getOutputStream().flush()
             return (BufferedReader(InputStreamReader(it.getInputStream(),Charsets.US_ASCII)).readLine()?:return false).contains(" 200 ")
         }
