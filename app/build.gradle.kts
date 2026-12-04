@@ -4,10 +4,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 android {
-    namespace = "com.onlys ingbox.onlyproxyscanner".replace(" ", "")
+    namespace = "com.onlysingbox.onlyproxyscanner"
     compileSdk = 35
     defaultConfig {
-        applicationId = "com.onlys ingbox.onlyproxyscanner".replace(" ", "")
+        applicationId = "com.onlysingbox.onlyproxyscanner"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
