@@ -3,6 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+val signingStoreFile = System.getenv("ANDROID_KEYSTORE_PATH")
+val signingStorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+val signingKeyAlias = System.getenv("ANDROID_KEY_ALIAS")
+val signingKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")
 android {
     namespace = "com.onlysingbox.onlyproxyscanner"
     compileSdk = 35
@@ -13,11 +17,17 @@ android {
         versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1)
         versionName = "1.0.$versionCode"
     }
+    signingConfigs {
+        create("releaseUpload") {
+            if (!signingStoreFile.isNullOrBlank()) storeFile = file(signingStoreFile)
+            if (!signingStorePassword.isNullOrBlank()) storePassword = signingStorePassword
+            if (!signingKeyAlias.isNullOrBlank()) keyAlias = signingKeyAlias
+            if (!signingKeyPassword.isNullOrBlank()) keyPassword = signingKeyPassword
+        }
+    }
     buildTypes {
         getByName("release") {
-            // Signed with the standard Android debug key so this release APK
-            // can be installed for testing. Use a private upload key for Play Store.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("releaseUpload")
             isMinifyEnabled = false
         }
     }
