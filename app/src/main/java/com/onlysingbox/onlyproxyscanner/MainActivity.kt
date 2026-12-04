@@ -1,4 +1,4 @@
-packagecom.onlys ingbox.onlyproxyscanner
+package com.onlysingbox.onlyproxyscanner
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -17,7 +17,13 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import kotlinx.coroutines.launch
 
-data class ProxyItem(val host: String, val port: Int, val latency: Long? = null, val status: String = "در انتظار")
+data class ProxyItem(
+    val host: String,
+    val port: Int,
+    val protocol: String,
+    val latency: Long? = null,
+    val status: String = "در انتظار"
+)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -79,11 +85,11 @@ fun ProxyScannerScreen() {
                     }
                 } else {
                     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(proxies, key = { "${it.host}:${it.port}" }) { ProxyRow(it) }
+                        items(proxies, key = { "${it.protocol}:${it.host}:${it.port}" }) { ProxyRow(it) }
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                Text("هشدار امنیتی: پروکسی عمومی ناشناس قابل اعتماد نیست. از آن برای ورود به حساب‌ها یا ارسال اطلاعات حساس استفاده نکنید. این نسخه فقط اتصال CONNECT را آزمایش می‌کند و ترافیک شخصی شما را از پروکسی‌ها عبور نمی‌دهد.",
+                Text("هشدار امنیتی: پروکسی عمومی ناشناس قابل اعتماد نیست. از آن برای ورود به حساب‌ها یا ارسال اطلاعات حساس استفاده نکنید. این نسخه فقط قابلیت CONNECT را آزمایش می‌کند و ترافیک شخصی شما را از پروکسی‌ها عبور نمی‌دهد.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
         }
@@ -106,7 +112,7 @@ fun ProxyRow(item: ProxyItem) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("${item.host}:${item.port}", fontWeight = FontWeight.SemiBold)
-                Text("HTTP Proxy • تست HTTPS CONNECT", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${item.protocol} Proxy • HTTPS CONNECT", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(item.latency?.let { "$it ms" } ?: item.status,
                 color = if (item.latency != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
