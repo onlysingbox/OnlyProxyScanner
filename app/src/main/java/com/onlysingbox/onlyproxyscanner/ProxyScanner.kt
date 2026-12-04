@@ -78,7 +78,7 @@ object ProxyScanner {
         raw.connect(InetSocketAddress(host, port), 3500)
         raw.soTimeout = 3500
         val transport: Socket = if (protocol == "HTTPS") {
-            (SSLSocketFactory.getDefault().createSocket(raw, host, port, true) as SSLSocket).apply {
+            ((SSLSocketFactory.getDefault() as SSLSocketFactory).createSocket(raw, host, port, true) as SSLSocket).apply {
                 soTimeout = 3500
                 startHandshake()
             }
