@@ -1,120 +1,127 @@
 package com.onlysingbox.onlyproxyscanner
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
-import java.net.HttpURLConnection
-import java.net.InetSocketAddress
-import java.net.Socket
-import java.net.URL
-import java.io.BufferedReader
-import java.io.InputStreamReader
-import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.*
+import java.io.*
+import java.net.*
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.SSLSocketFactory
 
-private data class ProxySource(val url: String, val protocol: String)
-
+private data class ProxySource(val url:String,val protocol:String)
 object ProxyScanner {
-    // The HTTP/HTTPS labels describe the published list category. Both are tested
-    // as plain HTTP proxy transports using CONNECT; HTTPS here means CONNECT support
-    // for HTTPS destinations, not TLS wrapped transport to the proxy itself.
-    private val sources = listOf(
-        ProxySource("https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/http.txt", "HTTP"),
-        ProxySource("https://raw.githubusercontent.com/jetkai/proxy-list/main/online-proxies/txt/proxies-http.txt", "HTTP"),
-        ProxySource("https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/http/data.txt", "HTTP"),
-        ProxySource("https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/http.txt", "HTTP"),
-        ProxySource("https://raw.githubusercontent.com/jetkai/proxy-list/main/online-proxies/txt/proxies-https.txt", "HTTPS"),
-        ProxySource("https://raw.githubusercontent.com/roosterkid/openproxylist/main/HTTPS_RAW.txt", "HTTPS"),
-        ProxySource("https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/https/data.txt", "HTTPS")
+    private val sources=listOf(
+        ProxySource("https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/http.txt","HTTP"),
+        ProxySource("https://raw.githubusercontent.com/jetkai/proxy-list/main/online-proxies/txt/proxies-http.txt","HTTP"),
+        ProxySource("https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/http/data.txt","HTTP"),
+        ProxySource("https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/http.txt","HTTP"),
+        ProxySource("https://raw.githubusercontent.com/jetkai/proxy-list/main/online-proxies/txt/proxies-https.txt","HTTPS"),
+        ProxySource("https://raw.githubusercontent.com/roosterkid/openproxylist/main/HTTPS_RAW.txt","HTTPS"),
+        ProxySource("https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/https/data.txt","HTTPS"),
+        ProxySource("https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/socks4/data.txt","SOCKS4"),
+        ProxySource("https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/socks5/data.txt","SOCKS5"),
+        ProxySource("https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/socks4.txt","SOCKS4"),
+        ProxySource("https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/socks5.txt","SOCKS5"),
+        ProxySource("https://raw.githubusercontent.com/jetkai/proxy-list/main/online-proxies/txt/proxies-socks4.txt","SOCKS4"),
+        ProxySource("https://raw.githubusercontent.com/jetkai/proxy-list/main/online-proxies/txt/proxies-socks5.txt","SOCKS5")
     )
-
-    suspend fun fetchProxies(): List<ProxyItem> = withContext(Dispatchers.IO) {
-        val context = currentCoroutineContext()
-        val output = linkedSetOf<Triple<String, Int, String>>()
-        sources.forEach { source ->
-            context.ensureActive()
-            var connection: HttpURLConnection? = null
-            try {
-                connection = (URL(source.url).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 8000
-                    readTimeout = 5000
-                    setRequestProperty("User-Agent", "OnlyProxyScanner/1.1")
-                }
-                BufferedReader(InputStreamReader(connection.inputStream)).useLines { lines ->
-                    lines.forEach { raw ->
-                        context.ensureActive()
-                        val line = raw.trim()
-                        val candidate = line.substringAfter("://", line).substringBefore("/")
-                        val parts = candidate.split(":")
-                        if (parts.size == 2) {
-                            val host = parts[0].trim()
-                            val port = parts[1].trim().toIntOrNull()
-                            if (host.matches(Regex("^[a-zA-Z0-9.-]{3,253}$")) &&
-                                port != null && port in 1..65535) {
-                                output.add(Triple(host, port, source.protocol))
-                            }
+    fun parseProxyText(text:String,fallbackProtocol:String):List<ProxyItem>{
+        val out=linkedMapOf<String,ProxyItem>()
+        val fallback=fallbackProtocol.uppercase().takeIf{it in setOf("HTTP","HTTPS","SOCKS4","SOCKS5")}?:"HTTP"
+        text.lineSequence().forEach { raw ->
+            val line=raw.trim().substringBefore(" #")
+            if(line.isBlank()||line.startsWith("#")||line.startsWith("//")) return@forEach
+            val scheme=Regex("^([a-zA-Z0-9]+)://").find(line)?.groupValues?.get(1)?.lowercase()
+            val protocol=when(scheme){"http"->"HTTP";"https"->"HTTPS";"socks4","socks4a"->"SOCKS4";"socks5","socks5h"->"SOCKS5";else->fallback}
+            val auth=(if(scheme!=null)line.substringAfter("://") else line).substringBefore("/").substringBefore("?").substringAfterLast("@")
+            val host:String; val portText:String
+            if(auth.startsWith("[")){
+                val end=auth.indexOf(']')
+                if(end<2||auth.getOrNull(end+1)!=':')return@forEach
+                host=auth.substring(1,end);portText=auth.substring(end+2)
+            }else{
+                val split=auth.lastIndexOf(':');if(split<1)return@forEach
+                host=auth.substring(0,split);portText=auth.substring(split+1)
+            }
+            val port=portText.toIntOrNull()?:return@forEach
+            if(port !in 1..65535||host.isBlank()||host.any{it.isWhitespace()})return@forEach
+            out["$protocol:$host:$port"]=ProxyItem(host,port,protocol,source="ورود دستی")
+        }
+        return out.values.toList()
+    }
+    suspend fun fetchProxies():List<ProxyItem> = withContext(Dispatchers.IO){
+        val ctx=currentCoroutineContext();val out=linkedMapOf<String,ProxyItem>()
+        sources.forEach { src ->
+            ctx.ensureActive();var conn:HttpURLConnection?=null
+            try{
+                conn=URL(src.url).openConnection() as HttpURLConnection
+                conn.connectTimeout=7000;conn.readTimeout=5000;conn.setRequestProperty("User-Agent","OnlyProxyScanner/1.2")
+                BufferedReader(InputStreamReader(conn.inputStream)).useLines { lines ->
+                    lines.forEach { line ->
+                        ctx.ensureActive()
+                        val parsed=parseProxyText(line,src.protocol).firstOrNull()
+                        if(parsed!=null){
+                            val item=parsed.copy(protocol=src.protocol,source="منابع عمومی")
+                            out["${item.protocol}:${item.host}:${item.port}"]=item
                         }
                     }
                 }
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                // Keep loading the other feeds if one source is unavailable.
-            } finally {
-                connection?.disconnect()
-            }
+            }catch(e:CancellationException){throw e}catch(_:Exception){}finally{conn?.disconnect()}
         }
-        output.take(600).map { ProxyItem(it.first, it.second, it.third) }
+        out.values.take(1200)
     }
-
-    suspend fun testAll(
-        items: List<ProxyItem>,
-        onProgress: (Int, Int) -> Unit,
-        onResult: (ProxyItem) -> Unit
-    ): List<ProxyItem> = withContext(Dispatchers.IO) {
-        val results = java.util.Collections.synchronizedList(mutableListOf<ProxyItem>())
-        val completed = AtomicInteger(0)
-        coroutineScope {
-            items.chunked(30).forEach { batch ->
+    suspend fun testAll(items:List<ProxyItem>,onProgress:(Int,Int)->Unit,onResult:(ProxyItem)->Unit):List<ProxyItem> = withContext(Dispatchers.IO){
+        val result=java.util.Collections.synchronizedList(mutableListOf<ProxyItem>());var done=0
+        coroutineScope{
+            items.chunked(24).forEach { batch ->
                 currentCoroutineContext().ensureActive()
-                batch.map { item ->
-                    async(Dispatchers.IO) {
-                        val latency = testConnect(item.host, item.port)
-                        currentCoroutineContext().ensureActive()
-                        val result = item.copy(
-                            latency = latency,
-                            status = if (latency == null) "غیرفعال" else "فعال"
-                        )
-                        results.add(result)
-                        val done = completed.incrementAndGet()
-                        withContext(Dispatchers.Main) {
-                            onResult(result)
-                            onProgress(done, items.size)
-                        }
-                    }
-                }.awaitAll()
+                batch.map { item -> async(Dispatchers.IO){
+                    val ms=test(item);currentCoroutineContext().ensureActive()
+                    val updated=item.copy(latency=ms,status=if(ms==null)"غیرفعال" else "فعال")
+                    result.add(updated);val n= synchronized(result){++done}
+                    withContext(Dispatchers.Main){onResult(updated);onProgress(n,items.size)}
+                }}.awaitAll()
             }
         }
-        results.toList()
+        result.toList()
     }
-
-    private fun testConnect(host: String, port: Int): Long? = try {
-        val start = System.nanoTime()
-        Socket().use { socket ->
-            socket.connect(InetSocketAddress(host, port), 3500)
-            socket.soTimeout = 3500
-            val request = "CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\nProxy-Connection: close\r\n\r\n"
-            socket.getOutputStream().write(request.toByteArray(Charsets.US_ASCII))
-            socket.getOutputStream().flush()
-            val status = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.US_ASCII)).readLine()
-                ?: return null
-            if (!status.contains(" 200 ")) return null
+    private fun test(p:ProxyItem):Long?{
+        val start=System.nanoTime()
+        return try{
+            val ok=when(p.protocol){
+                "HTTP","HTTPS"->http(p.host,p.port,p.protocol=="HTTPS")
+                "SOCKS4"->socks4(p.host,p.port)
+                "SOCKS5"->socks5(p.host,p.port)
+                else->false
+            }
+            if(ok)(System.nanoTime()-start)/1_000_000 else null
+        }catch(_:Exception){null}
+    }
+    private fun socket(host:String,port:Int)=Socket().apply{connect(InetSocketAddress(host,port),3500);soTimeout=3500}
+    private fun http(host:String,port:Int,tls:Boolean):Boolean{
+        val raw=socket(host,port)
+        val s:Socket=if(tls)try{(SSLSocketFactory.getDefault().createSocket(raw,host,port,true) as SSLSocket).apply{soTimeout=3500;startHandshake()}}catch(e:Exception){raw.close();throw e}else raw
+        s.use{
+            it.getOutputStream().write("CONNECT example.com:443 HTTP/1.1\\r\\nHost: example.com:443\\r\\nProxy-Connection: close\\r\\n\\r\\n".toByteArray(Charsets.US_ASCII))
+            it.getOutputStream().flush()
+            return (BufferedReader(InputStreamReader(it.getInputStream(),Charsets.US_ASCII)).readLine()?:return false).contains(" 200 ")
         }
-        (System.nanoTime() - start) / 1_000_000
-    } catch (_: Exception) {
-        null
+    }
+    private fun socks4(host:String,port:Int):Boolean{
+        socket(host,port).use{s->
+            val out=DataOutputStream(s.getOutputStream());val input=DataInputStream(s.getInputStream())
+            out.writeByte(4);out.writeByte(1);out.writeShort(443);out.write(InetAddress.getByName("1.1.1.1").address);out.writeByte(0);out.flush()
+            val r=ByteArray(8);input.readFully(r);return (r[1].toInt() and 255)==90
+        }
+    }
+    private fun socks5(host:String,port:Int):Boolean{
+        socket(host,port).use{s->
+            val input=DataInputStream(s.getInputStream());val out=DataOutputStream(s.getOutputStream())
+            out.write(byteArrayOf(5,1,0));out.flush();val g=ByteArray(2);input.readFully(g)
+            if(g[0].toInt()!=5||g[1].toInt()!=0)return false
+            val d="example.com".toByteArray(Charsets.US_ASCII)
+            out.writeByte(5);out.writeByte(1);out.writeByte(0);out.writeByte(3);out.writeByte(d.size);out.write(d);out.writeShort(443);out.flush()
+            val h=ByteArray(4);input.readFully(h);if(h[0].toInt()!=5||h[1].toInt()!=0)return false
+            when(h[3].toInt() and 255){1->input.skipBytes(4);3->input.skipBytes(input.readUnsignedByte());4->input.skipBytes(16);else->return false}
+            input.skipBytes(2);return true
+        }
     }
 }
