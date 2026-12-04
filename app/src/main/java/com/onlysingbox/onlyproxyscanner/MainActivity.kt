@@ -82,7 +82,7 @@ fun ProxyScannerScreen(){
         scanJob=scope.launch{
             try{
                 ProxyScanner.testAll(queue,
-                    onProgress={done,_->scanned=finished+done;message="بررسی اتصال: "+scanned+" از "+proxies.size;persist()},
+                    onProgress={done,_->scanned=source.count{it.status=="فعال"||it.status=="غیرفعال"}+done;message="بررسی اتصال: "+scanned+" از "+proxies.size;persist()},
                     onResult={result->
                         proxies=proxies.map{if(it.address==result.address&&it.protocol==result.protocol)result else it}
                         scanned=proxies.count{it.status=="فعال"||it.status=="غیرفعال"}
