@@ -1,4 +1,4 @@
-name: Android APK
+name: Android Release APK
 
 on:
   push:
@@ -7,11 +7,11 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
-    name: Build Android APK
+    name: Build signed Android Release APK
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -22,7 +22,6 @@ jobs:
           curl --fail --location --retry 3 \
             "https://api.github.com/repos/onlysingbox/OnlyProxyScanner/tarball/${GITHUB_SHA}" \
             --output /tmp/source.tar.gz
-          mkdir -p "${GITHUB_WORKSPACE}"
           tar -xzf /tmp/source.tar.gz --strip-components=1 -C "${GITHUB_WORKSPACE}"
 
       - name: Set up Java 17
@@ -31,16 +30,31 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Build debug APK with Gradle 8.9
+      - name: Build signed release APK with Gradle 8.9
         uses: gradle/gradle-build-action@v3
         with:
           gradle-version: '8.9'
-          arguments: assembleDebug --no-daemon --stacktrace
+          arguments: assembleRelease --no-daemon --stacktrace
 
-      - name: Upload APK
+      - name: Rename release APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          cp app/build/outputs/apk/release/app-release.apk "release/OnlyProxyScanner-v1.0.${GITHUB_RUN_NUMBER}-release.apk"
+
+      - name: Upload release APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: OnlyProxyScanner-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: OnlyProxyScanner-release-apk
+          path: release/OnlyProxyScanner-v1.0.*-release.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: "v1.0.${{ github.run_number }}"
+          name: "Only Proxy Scanner v1.0.${{ github.run_number }}"
+          generate_release_notes: true
+          files: release/OnlyProxyScanner-v1.0.*-release.apk
