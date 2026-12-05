@@ -147,12 +147,12 @@ object ProxyScanner {
                 .createSocket(raw,target,TARGET_PORT,true) as SSLSocket
             tls.soTimeout=6500
             tls.startHandshake()
-            val request="HEAD / HTTP/1.1\\r\\nHost: $target\\r\\nConnection: close\\r\\n\\r\\n"
+            val request="GET / HTTP/1.1\r\nHost: $target\r\nUser-Agent: OnlyProxyScanner/1.0\r\nConnection: close\r\n\r\n"
             tls.getOutputStream().write(request.toByteArray(Charsets.US_ASCII))
             tls.getOutputStream().flush()
             val response=BufferedReader(InputStreamReader(tls.getInputStream(),Charsets.US_ASCII)).readLine()
             tls.close()
-            response?.startsWith("HTTP/")==true
+            response?.matches(Regex("HTTP/1\\.[01] [1-5][0-9]{2}.*"))==true
         }catch(e:Exception){try{raw.close()}catch(_:Exception){};false}
     }
     private fun http(host:String,port:Int,proxyTls:Boolean,target:String):Boolean{
