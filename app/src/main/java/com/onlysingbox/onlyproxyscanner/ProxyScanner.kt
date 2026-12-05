@@ -120,7 +120,7 @@ object ProxyScanner {
                     val checked = try { test(item) } catch (e: CancellationException) { throw e }
                         catch (e: Exception) { TestResult(null,null,null,e.message ?: "خطای اتصال") }
                     currentCoroutineContext().ensureActive()
-                    val status=if(checked.latencyMs!=null && checked.internationalPassed>=1) "فعال" else "غیرفعال"
+                    val status=when(checked.internationalPassed){2->"فعال";1->"تلگرام قطع";else->"غیرفعال"}
                     val updated=item.copy(latency=checked.latencyMs,downloadMbps=null,uploadMbps=null,testError=checked.error,status=status)
                     result.add(updated)
                     val n=synchronized(result){++done}
@@ -144,12 +144,17 @@ object ProxyScanner {
     }
 
     private fun test(p:ProxyItem):TestResult {
+        // NekoBox/V2RayNG-style URL test through the proxy tunnel.
+        // Telegram is the decisive check; generic international URLs are diagnostic fallback.
         val targets=listOf(
-            "www.google.com" to "/generate_204",
-            "www.cloudflare.com" to "/cdn-cgi/trace"
+            Triple("web.telegram.org","/","telegram"),
+            Triple("telegram.org","/","telegram"),
+            Triple("www.google.com","/generate_204","internet"),
+            Triple("www.cloudflare.com","/cdn-cgi/trace","internet")
         )
         val errors=mutableListOf<String>()
-        for ((host,path) in targets) {
+        var genericLatency:Long?=null
+        for ((host,path,kind) in targets) {
             if (stopRequested) throw CancellationException("اسکن متوقف شد")
             val started=System.nanoTime()
             try {
@@ -158,14 +163,16 @@ object ProxyScanner {
                     tunnel.soTimeout=READ_TIMEOUT
                     val out=tunnel.getOutputStream()
                     val input=BufferedInputStream(tunnel.getInputStream())
-                    val request="GET $path HTTP/1.1\r\\nHost: $host\r\\nUser-Agent: OnlyProxyScanner/1.3\r\\nAccept: */*\r\\nConnection: close\r\\n\r\\n"
+                    val request="GET $path HTTP/1.1\\r\\nHost: $host\\r\\nUser-Agent: OnlyProxyScanner/2.0\\r\\nAccept: */*\\r\\nConnection: close\\r\\n\\r\\n"
                     out.write(request.toByteArray(Charsets.US_ASCII))
                     out.flush()
                     val status=parseStatus(readHttpLine(input))
                     readHeaders(input)
                     val latency=((System.nanoTime()-started)/1_000_000).coerceAtLeast(1)
-                    if(status in 200..399) return TestResult(latency,null,null,"اتصال بین‌المللی برقرار شد: $host (HTTP $status)",1)
-                    errors.add("$host پاسخ HTTP $status")
+                    if(status in 200..399) {
+                        if(kind=="telegram") return TestResult(latency,null,null,"تلگرام در دسترس است: $host (HTTP $status)",2)
+                        if(genericLatency==null) genericLatency=latency
+                    } else errors.add("$host پاسخ HTTP $status")
                 } finally { try{tunnel.close()}catch(_:Exception){}; activeSockets.remove(tunnel) }
             } catch(e:CancellationException) {
                 throw e
@@ -174,7 +181,10 @@ object ProxyScanner {
                 errors.add("$host: ${e.message ?: "عدم دسترسی"}")
             }
         }
-        return TestResult(null,null,null,errors.joinToString(" | "),0)
+        if(genericLatency!=null) {
+            return TestResult(genericLatency,null,null,"اینترنت بین‌المللی وصل است، اما تلگرام از این پروکسی پاسخ نداد.",1)
+        }
+        return TestResult(null,null,null,errors.joinToString(" | ").ifBlank{"اتصال بین‌المللی برقرار نشد"},0)
     }
 
     private fun parseStatus(line:String):Int =
