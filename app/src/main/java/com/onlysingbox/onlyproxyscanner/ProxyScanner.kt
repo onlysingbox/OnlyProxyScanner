@@ -110,6 +110,7 @@ object ProxyScanner {
     data class TestResult(val latencyMs:Long?,val downloadMbps:Double?,val uploadMbps:Double?,val error:String?=null,val internationalPassed:Int=0)
 
     suspend fun testAll(items:List<ProxyItem>,onProgress:(Int,Int)->Unit,onResult:(ProxyItem)->Unit):List<ProxyItem> = withContext(Dispatchers.IO){
+        stopRequested = false
         val result=java.util.Collections.synchronizedList(mutableListOf<ProxyItem>())
         var done=0
         coroutineScope {
@@ -134,8 +135,10 @@ object ProxyScanner {
     private const val CONNECT_TIMEOUT=2500
     private const val READ_TIMEOUT=3000
     private val activeSockets = java.util.concurrent.ConcurrentHashMap.newKeySet<Socket>()
+    @Volatile private var stopRequested = false
 
     fun cancelActiveTests() {
+        stopRequested = true
         activeSockets.toList().forEach { try { it.close() } catch (_:Exception) {} }
         activeSockets.clear()
     }
@@ -147,6 +150,7 @@ object ProxyScanner {
         )
         val errors=mutableListOf<String>()
         for ((host,path) in targets) {
+            if (stopRequested) throw CancellationException("اسکن متوقف شد")
             val started=System.nanoTime()
             try {
                 val tunnel=openTlsTunnel(p,host)
@@ -163,7 +167,10 @@ object ProxyScanner {
                     if(status in 200..399) return TestResult(latency,null,null,"اتصال بین‌المللی برقرار شد: $host (HTTP $status)",1)
                     errors.add("$host پاسخ HTTP $status")
                 } finally { try{tunnel.close()}catch(_:Exception){}; activeSockets.remove(tunnel) }
+            } catch(e:CancellationException) {
+                throw e
             } catch(e:Exception) {
+                if (stopRequested) throw CancellationException("اسکن متوقف شد")
                 errors.add("$host: ${e.message ?: "عدم دسترسی"}")
             }
         }
