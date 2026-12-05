@@ -56,13 +56,12 @@ fun ProxyScannerScreen(){
     var proxies by remember{mutableStateOf(initial.first)}
     var scanned by remember{mutableIntStateOf(initial.second)}
     var scanning by remember{mutableStateOf(false)}
-    var message by remember{mutableStateOf(if(initial.first.isEmpty())"پروکسی وارد کنید یا منابع را جستجو کنید." else "اطلاعات قبلی بازیابی شد؛ اسکن را ادامه دهید.")}
+    var message by remember{mutableStateOf(if(initial.first.isEmpty())"پروکسی را دستی وارد کنید یا فایل TXT انتخاب کنید." else "اطلاعات قبلی بازیابی شد؛ اسکن را ادامه دهید.")}
     var job by remember{mutableStateOf<Job?>(null)}
     var protocolFilter by remember{mutableStateOf("همه")}
     var statusFilter by remember{mutableStateOf("همه")}
     var sourceFilter by remember{mutableStateOf("همه")}
-    var searchProtocol by remember{mutableStateOf("همه")}
-    var showClearConfirm by remember{mutableStateOf(false)}
+        var showClearConfirm by remember{mutableStateOf(false)}
     var showImport by remember{mutableStateOf(false)}
     var text by remember{mutableStateOf("")}
     var fallback by remember{mutableStateOf("HTTP")}
@@ -124,22 +123,7 @@ fun ProxyScannerScreen(){
                     OutlinedButton(onClick={job?.cancel();message="درخواست توقف ارسال شد."},enabled=scanning,modifier=Modifier.weight(1f),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text("توقف عملیات")}
                     OutlinedButton(onClick={showClearConfirm=true},enabled=!scanning&&proxies.isNotEmpty(),modifier=Modifier.weight(1f),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text("پاک کردن همه")}
                 }
-                Text("جستجو",style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold)
-                Text("انتخاب نوع سرور • تعداد منابع: ${ProxyScanner.sourceCount(searchProtocol)}",style=MaterialTheme.typography.labelSmall)
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(3.dp),verticalAlignment=Alignment.CenterVertically){
-                    listOf("همه","HTTP","HTTPS","SOCKS4","SOCKS5").forEach{k->FilterChip(selected=searchProtocol==k,onClick={searchProtocol=k},label={Text(k,style=MaterialTheme.typography.labelSmall)},modifier=Modifier.weight(1f),border=null)}
-                }
-                OutlinedButton(onClick={
-                    if(!scanning){scanning=true;message="جستجوی منابع ${searchProtocol}..."
-                        job=scope.launch{try{
-                            val found=ProxyScanner.fetchProxies(searchProtocol);val keys=proxies.map{it.protocol+":"+it.address}.toSet()
-                            val added=found.filter{it.protocol+":"+it.address !in keys}
-                            proxies=(proxies+added).distinctBy{it.protocol+":"+it.address};scanned=proxies.count{it.status=="فعال"||it.status=="غیرفعال"}
-                            message="جستجوی منابع تمام شد.";persist()
-                        }catch(_:CancellationException){message="جستجوی منابع متوقف شد."}catch(e:Exception){message="خطا: "+(e.message?:"نامشخص")}finally{scanning=false;job=null}}
-                    }
-                },enabled=!scanning,modifier=Modifier.fillMaxWidth()){Text(if(searchProtocol=="همه")"جستجو" else "جستجوی ${searchProtocol}")}
-                Text("جستجوی دستی",style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold)
+                Text("افزودن پروکسی",style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold)
                 Row(horizontalArrangement=Arrangement.spacedBy(7.dp),modifier=Modifier.fillMaxWidth()){
                     OutlinedButton(onClick={clipboard.getText()?.text?.let{text=it;showImport=true}?:run{message="متن کلیپ‌بورد خالی است."}},enabled=!scanning,modifier=Modifier.weight(1f)){Text("چسباندن دستی")}
                     OutlinedButton(onClick={filePicker.launch(arrayOf("text/plain","text/*","application/octet-stream"))},enabled=!scanning,modifier=Modifier.weight(1f)){Text("فایل متنی (TXT)")}
