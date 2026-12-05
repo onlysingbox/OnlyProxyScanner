@@ -141,7 +141,11 @@ fun ProxyScannerScreen(){
                                         searchPhase="TEST"
                                         prefs.edit().putInt("fetch_offset",0).putString("search_phase","TEST").apply()
                                     }
-                                    val queue=proxies.filter{it.source=="منابع عمومی"&&(it.status=="در صف آزمایش"||it.status=="در انتظار")}
+                                    val queue=proxies.filter{
+                                        it.source=="منابع عمومی" &&
+                                        (searchProtocol=="همه" || it.protocol==searchProtocol) &&
+                                        (it.status=="در صف آزمایش" || it.status=="در انتظار")
+                                    }
                                     if(queue.isEmpty()){
                                         searchPhase="FETCH"
                                         prefs.edit().putString("search_phase","FETCH").putInt("fetch_offset",0).apply()
@@ -181,12 +185,32 @@ fun ProxyScannerScreen(){
                     OutlinedButton(onClick={job?.cancel();message="درخواست توقف ارسال شد."},enabled=scanning,modifier=Modifier.weight(1f),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text("توقف")}
                 }
                 OutlinedButton(onClick={showClearConfirm=true},enabled=!scanning&&proxies.isNotEmpty(),modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text("پاک کردن همه")}
-                Text("جستجوی پروکسی‌های قابل اتصال",style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold)
+                Text("انتخاب نوع پروکسی برای جستجوی خودکار",style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold)
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(3.dp),verticalAlignment=Alignment.CenterVertically){
                     listOf("همه","HTTP","HTTPS","SOCKS4","SOCKS5").forEach{k->
-                        FilterChip(selected=searchProtocol==k,onClick={if(!scanning&&fetchOffset==0&&proxies.none{it.source=="منابع عمومی"&&(it.status=="در صف آزمایش"||it.status=="در انتظار")}){searchProtocol=k}},label={Text(k,style=MaterialTheme.typography.labelSmall)},modifier=Modifier.weight(1f),border=null)
+                        FilterChip(
+                            selected=searchProtocol==k,
+                            onClick={
+                                if(!scanning && searchProtocol!=k){
+                                    searchProtocol=k
+                                    fetchOffset=0
+                                    searchPhase="FETCH"
+                                    context.getSharedPreferences(PREFS_NAME,Context.MODE_PRIVATE).edit()
+                                        .putString("search_protocol",k)
+                                        .putInt("fetch_offset",0)
+                                        .putString("search_phase","FETCH")
+                                        .apply()
+                                    message="جستجوی خودکار فقط برای پروتکل $k تنظیم شد."
+                                }
+                            },
+                            enabled=!scanning,
+                            label={Text(k,style=MaterialTheme.typography.labelSmall)},
+                            modifier=Modifier.weight(1f),
+                            border=null
+                        )
                     }
                 }
+                Text("فقط پروتکل انتخاب‌شده دریافت و آزمایش می‌شود؛ «همه» یعنی تمام پروتکل‌ها.",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
 
                 Text("افزودن پروکسی",style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold)
                 Row(horizontalArrangement=Arrangement.spacedBy(7.dp),modifier=Modifier.fillMaxWidth()){
