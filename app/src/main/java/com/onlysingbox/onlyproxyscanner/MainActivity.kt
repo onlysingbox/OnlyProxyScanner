@@ -8,8 +8,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -95,24 +93,22 @@ fun ProxyScannerScreen(){
                     Text("OnlyProxyScanner",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
                     Text("Android ${Build.VERSION.RELEASE}",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement=Arrangement.spacedBy(4.dp)){
+                Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(3.dp)){
                 Text("ورود دستی یا جستجوی خودکار؛ چهار پروتکل مستقل.",style=MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(3.dp))
                 Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
                     StatCard("کل",proxies.size.toString(),Modifier.weight(1f));StatCard("فعال",active.toString(),Modifier.weight(1f));StatCard("بررسی‌شده",finished.toString(),Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(8.dp))
-                Button(onClick={runPending()},enabled=!scanning&&pending>0,modifier=Modifier.fillMaxWidth()){Text("ادامه از محل توقف ($pending)")}
-                Row(horizontalArrangement=Arrangement.spacedBy(7.dp),modifier=Modifier.fillMaxWidth()){
-                    OutlinedButton(onClick={if(!scanning&&proxies.isNotEmpty()){val reset=proxies.map{it.copy(latency=null,status="در انتظار")};proxies=reset;scanned=0;persist();runPending(reset)}},enabled=!scanning&&proxies.isNotEmpty(),modifier=Modifier.weight(1f)){Text("شروع از اول")}
+                Row(horizontalArrangement=Arrangement.spacedBy(6.dp),modifier=Modifier.fillMaxWidth()){
+                    Button(onClick={runPending()},enabled=!scanning&&pending>0,modifier=Modifier.weight(1f)){Text("ادامه از محل توقف ($pending)",maxLines=1)}
+                    OutlinedButton(onClick={if(!scanning&&proxies.isNotEmpty()){val reset=proxies.map{it.copy(latency=null,status="در انتظار")};proxies=reset;scanned=0;persist();runPending(reset)}},enabled=!scanning&&proxies.isNotEmpty(),modifier=Modifier.weight(1f)){Text("شروع از اول",maxLines=1)}
                 }
-                Text("انتخاب پروتکل برای جستجوی منابع",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
-                Text("تعداد منابع این انتخاب: ${ProxyScanner.sourceCount(searchProtocol)}",style=MaterialTheme.typography.bodySmall)
-                Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){
-                    listOf("همه","HTTP","HTTPS").forEach{k->FilterChip(selected=searchProtocol==k,onClick={searchProtocol=k},label={Text(k)})}
-                }
-                Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){
-                    listOf("SOCKS4","SOCKS5").forEach{k->FilterChip(selected=searchProtocol==k,onClick={searchProtocol=k},label={Text(k)})}
+                OutlinedButton(onClick={showClearConfirm=true},enabled=!scanning&&proxies.isNotEmpty(),modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text("پاک کردن همه سرورها")}
+                Text("جستجو",style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold)
+                Text("انتخاب نوع سرور • تعداد منابع: ${ProxyScanner.sourceCount(searchProtocol)}",style=MaterialTheme.typography.labelSmall)
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(3.dp),verticalAlignment=Alignment.CenterVertically){
+                    listOf("همه","HTTP","HTTPS","SOCKS4","SOCKS5").forEach{k->FilterChip(selected=searchProtocol==k,onClick={searchProtocol=k},label={Text(k,style=MaterialTheme.typography.labelSmall)},modifier=Modifier.weight(1f),border=null)}
                 }
                 OutlinedButton(onClick={
                     if(!scanning){scanning=true;message="جستجوی منابع ${searchProtocol}..."
@@ -123,14 +119,14 @@ fun ProxyScannerScreen(){
                             val counts=found.groupingBy{it.protocol}.eachCount();message="یافت شد: HTTP ${counts["HTTP"]?:0}، HTTPS ${counts["HTTPS"]?:0}، SOCKS4 ${counts["SOCKS4"]?:0}، SOCKS5 ${counts["SOCKS5"]?:0}؛ مجموع ${found.size}، جدید ${added.size}.";persist()
                         }catch(_:CancellationException){message="جستجوی منابع متوقف شد."}catch(e:Exception){message="خطا: "+(e.message?:"نامشخص")}finally{scanning=false;job=null}}
                     }
-                },enabled=!scanning,modifier=Modifier.fillMaxWidth()){Text(if(searchProtocol=="همه")"جستجوی همه منابع" else "جستجوی ${searchProtocol}")}
+                },enabled=!scanning,modifier=Modifier.fillMaxWidth()){Text(if(searchProtocol=="همه")"جستجو" else "جستجوی ${searchProtocol}")}
+                Text("جستجوی دستی",style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold)
                 Row(horizontalArrangement=Arrangement.spacedBy(7.dp),modifier=Modifier.fillMaxWidth()){
-                    OutlinedButton(onClick={showImport=true},enabled=!scanning,modifier=Modifier.weight(1f)){Text("ورود دستی / چسباندن")}
-                    OutlinedButton(onClick={filePicker.launch(arrayOf("text/plain","text/*","application/octet-stream"))},enabled=!scanning,modifier=Modifier.weight(1f)){Text("انتخاب فایل TXT")}
+                    OutlinedButton(onClick={clipboard.getText()?.text?.let{text=it;showImport=true}?:run{message="متن کلیپ‌بورد خالی است."},enabled=!scanning,modifier=Modifier.weight(1f)){Text("چسباندن دستی")}
+                    OutlinedButton(onClick={filePicker.launch(arrayOf("text/plain","text/*","application/octet-stream"))},enabled=!scanning,modifier=Modifier.weight(1f)){Text("فایل متنی (TXT)")}
                 }
                 OutlinedButton(onClick={job?.cancel();message="درخواست توقف ارسال شد."},enabled=scanning,modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text("توقف عملیات")}
-                OutlinedButton(onClick={showClearConfirm=true},enabled=!scanning&&proxies.isNotEmpty(),modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text("پاک کردن همه سرورها")}
-                Text(message,style=MaterialTheme.typography.bodySmall,maxLines=2)
+                Text(message,style=MaterialTheme.typography.bodySmall,maxLines=1)
                 }
                 Column(Modifier.weight(2f).fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(3.dp)){
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
