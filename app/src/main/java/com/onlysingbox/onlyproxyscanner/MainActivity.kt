@@ -31,7 +31,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class ProxyItem(val host:String,val port:Int,val protocol:String,val latency:Long?=null,val status:String="در انتظار",val source:String="منابع عمومی"){
+data class ProxyItem(val host:String,val port:Int,val protocol:String,val latency:Long?=null,val status:String="در انتظار",val source:String="منابع عمومی",val downloadMbps:Double?=null,val uploadMbps:Double?=null,val testError:String?=null){
     val address:String get()="$host:$port"
 }
 private const val PREFS_NAME="only_proxy_scanner_state"
@@ -39,12 +39,12 @@ private fun loadSaved(context:Context):Pair<List<ProxyItem>,Int>{
     val prefs=context.getSharedPreferences(PREFS_NAME,Context.MODE_PRIVATE);val items=mutableListOf<ProxyItem>()
     try{val a=JSONArray(prefs.getString("items","[]")?:"[]");for(i in 0 until a.length()){
         val o=a.optJSONObject(i)?:continue
-        items+=ProxyItem(o.optString("host"),o.optInt("port"),o.optString("protocol","HTTP"),if(o.isNull("latency"))null else o.optLong("latency"),o.optString("status","در انتظار"),o.optString("source","منابع عمومی"))
+        items+=ProxyItem(o.optString("host"),o.optInt("port"),o.optString("protocol","HTTP"),if(o.isNull("latency"))null else o.optLong("latency"),o.optString("status","در انتظار"),o.optString("source","منابع عمومی"),if(o.isNull("downloadMbps"))null else o.optDouble("downloadMbps"),if(o.isNull("uploadMbps"))null else o.optDouble("uploadMbps"),if(o.isNull("testError"))null else o.optString("testError"))
     }}catch(_:Exception){}
     return items to prefs.getInt("scanned",items.count{it.status=="فعال"||it.status=="غیرفعال"})
 }
 private fun saveSaved(context:Context,items:List<ProxyItem>,scanned:Int){
-    val a=JSONArray();items.forEach{p->a.put(JSONObject().apply{put("host",p.host);put("port",p.port);put("protocol",p.protocol);put("latency",p.latency?:JSONObject.NULL);put("status",p.status);put("source",p.source)})}
+    val a=JSONArray();items.forEach{p->a.put(JSONObject().apply{put("host",p.host);put("port",p.port);put("protocol",p.protocol);put("latency",p.latency?:JSONObject.NULL);put("status",p.status);put("source",p.source);put("downloadMbps",p.downloadMbps?:JSONObject.NULL);put("uploadMbps",p.uploadMbps?:JSONObject.NULL);put("testError",p.testError?:JSONObject.NULL)})}
     context.getSharedPreferences(PREFS_NAME,Context.MODE_PRIVATE).edit().putString("items",a.toString()).putInt("scanned",scanned).apply()
 }
 class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);setContent{MaterialTheme{ProxyScannerScreen()}}}}
@@ -73,7 +73,7 @@ fun ProxyScannerScreen(){
     val filePicker= rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
         if(uri!=null)try{text=context.contentResolver.openInputStream(uri)?.bufferedReader()?.use{it.readText()}.orEmpty();showImport=true}catch(e:Exception){message="خطا در خواندن فایل: "+(e.message?:"نامشخص")}
     }
-    val active=proxies.count{it.status=="فعال"};val finished=proxies.count{it.status=="فعال"||it.status=="غیرفعال"}
+    val active=proxies.count{it.status=="فعال"};val finished=proxies.count{it.status=="فعال"||it.status=="غیرفعال"||it.status=="ناقص"}
     val pending=proxies.count{it.status=="در انتظار"||it.status=="در صف آزمایش"}
     fun persist(){saveSaved(context,proxies,scanned)}
     fun runPending(list:List<ProxyItem> = proxies){
@@ -83,8 +83,8 @@ fun ProxyScannerScreen(){
         scanning=true;message="آزمایش "+queue.size+" سرور..."
         job=scope.launch{
             try{
-                ProxyScanner.testAll(queue,{done,total->scanned=list.count{it.status=="فعال"||it.status=="غیرفعال"}+done;message="بررسی اتصال: "+scanned+" از "+proxies.size;persist()},{r->
-                    proxies=proxies.map{if(it.protocol==r.protocol&&it.address==r.address)r else it};scanned=proxies.count{it.status=="فعال"||it.status=="غیرفعال"};persist()
+                ProxyScanner.testAll(queue,{done,total->scanned=list.count{it.status=="فعال"||it.status=="غیرفعال"||it.status=="ناقص"}+done;message="بررسی اتصال: "+scanned+" از "+proxies.size;persist()},{r->
+                    proxies=proxies.map{if(it.protocol==r.protocol&&it.address==r.address)r else it};scanned=proxies.count{it.status=="فعال"||it.status=="غیرفعال"||it.status=="ناقص"};persist()
                 })
                 message="پایان آزمایش؛ "+proxies.count{it.status=="فعال"}+" سرور فعال."
             }catch(_:CancellationException){message="متوقف شد؛ نتایج ذخیره شدند. ادامه از سرورهای باقی‌مانده ممکن است.";persist()}
@@ -245,7 +245,7 @@ fun ProxyScannerScreen(){
                     verticalAlignment=Alignment.CenterVertically
                 ){
                     Text("وضعیت",style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.SemiBold)
-                    listOf("همه","فعال","غیرفعال").forEach{k->
+                    listOf("همه","فعال","ناقص","غیرفعال").forEach{k->
                         FilterChip(
                             selected=statusFilter==k,
                             onClick={statusFilter=k},
@@ -298,6 +298,11 @@ fun ProxyScannerScreen(){
 fun StatCard(label:String,value:String,modifier:Modifier=Modifier){Card(modifier,shape=RoundedCornerShape(12.dp)){Column(Modifier.padding(10.dp)){Text(label,style=MaterialTheme.typography.labelMedium);Text(value,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)}}}
 @Composable
 fun ProxyRow(item:ProxyItem,onCopy:()->Unit){Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(10.dp)){Row(Modifier.fillMaxWidth().padding(9.dp),verticalAlignment=Alignment.CenterVertically){
-    Column(Modifier.weight(1f)){Text(item.address,fontWeight=FontWeight.SemiBold);Text(item.protocol+" • "+item.status+" • "+item.source,style=MaterialTheme.typography.labelSmall)}
+    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
+        Text(item.address,fontWeight=FontWeight.SemiBold)
+        Text(item.protocol+" • "+item.status+" • "+item.source,style=MaterialTheme.typography.labelSmall)
+        Text("دانلود: "+(item.downloadMbps?.let{String.format(java.util.Locale.US,"%.2f Mbps",it)}?:"ناموفق")+"  |  آپلود: "+(item.uploadMbps?.let{String.format(java.util.Locale.US,"%.2f Mbps",it)}?:"ناموفق"),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Medium)
+        if(!item.testError.isNullOrBlank())Text(item.testError,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.error,maxLines=2)
+    }
     Column(horizontalAlignment=Alignment.End){Text(item.latency?.let{"$it ms"}?:"—",fontWeight=FontWeight.Bold);TextButton(onClick=onCopy){Text("کپی IP:PORT")}}
 }}}
