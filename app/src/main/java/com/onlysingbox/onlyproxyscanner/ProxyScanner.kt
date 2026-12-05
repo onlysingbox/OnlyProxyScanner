@@ -50,10 +50,10 @@ object ProxyScanner {
         ProxySource("https://raw.githubusercontent.com/hproxy-com/free-proxy-list/main/socks5.txt","SOCKS5")
     )
     fun sourceCount(protocol:String="همه"):Int=sources.count{protocol=="همه"||it.protocol==protocol}
-    suspend fun fetchProxies(protocol:String="همه"):List<ProxyItem> = withContext(Dispatchers.IO){
+    suspend fun fetchProxies(protocol:String="همه",startIndex:Int=0,onBatch:(Int,List<ProxyItem>)->Unit={}):List<ProxyItem> = withContext(Dispatchers.IO){
         val selected=sources.filter{protocol=="همه"||it.protocol==protocol}
         val out=linkedMapOf<String,ProxyItem>()
-        selected.chunked(8).forEach{batch->
+        selected.drop(startIndex.coerceIn(0,selected.size)).chunked(8).forEachIndexed{batchIndex,batch->
             currentCoroutineContext().ensureActive()
             val results=batch.map{src->async(Dispatchers.IO){
                 val sourceContext=currentCoroutineContext()
@@ -76,7 +76,10 @@ object ProxyScanner {
                 }catch(e:CancellationException){throw e}catch(_:Exception){}finally{conn?.disconnect()}
                 found.values.toList()
             }}.awaitAll()
-            results.flatten().forEach{out["${it.protocol}:${it.address}"]=it}
+            val batchItems=results.flatten()
+            batchItems.forEach{out["${it.protocol}:${it.address}"]=it}
+            val nextOffset=(startIndex+((batchIndex+1)*8)).coerceAtMost(selected.size)
+            withContext(Dispatchers.Main){onBatch(nextOffset,batchItems)}
         }
         out.values.groupBy{it.protocol}.values.flatMap{it.take(1500)}
     }
