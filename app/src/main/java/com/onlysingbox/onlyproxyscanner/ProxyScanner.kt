@@ -233,8 +233,8 @@ object ProxyScanner {
         return headers
     }
 
-    private fun tlsSocket(raw:Socket,host:String):SSLSocket {
-        val tls=(SSLSocketFactory.getDefault() as SSLSocketFactory).createSocket(raw,host,443,true) as SSLSocket
+    private fun tlsSocket(raw:Socket,host:String,port:Int=443):SSLSocket {
+        val tls=(SSLSocketFactory.getDefault() as SSLSocketFactory).createSocket(raw,host,port,true) as SSLSocket
         tls.soTimeout=READ_TIMEOUT
         tls.sslParameters=tls.sslParameters.apply { endpointIdentificationAlgorithm="HTTPS" }
         tls.startHandshake()
@@ -245,20 +245,21 @@ object ProxyScanner {
         var raw:Socket?=null
         var proxySocket:Socket?=null
         try {
-            raw=socket(p.host,p.port)
+            val connected=socket(p.host,p.port)
+            raw=connected
             proxySocket=when(p.protocol){
-                "HTTP" -> raw
-                "HTTPS" -> tlsSocket(raw,p.host)
+                "HTTP" -> connected
+                "HTTPS" -> tlsSocket(connected,p.host,p.port)
                 "SOCKS4" -> {
-                    val out=DataOutputStream(raw.getOutputStream());val input=DataInputStream(raw.getInputStream())
+                    val out=DataOutputStream(connected.getOutputStream());val input=DataInputStream(connected.getInputStream())
                     val ipv4=InetAddress.getAllByName(target).firstOrNull{it is Inet4Address} ?: throw IOException("DNS مقصد ناموفق")
                     out.writeByte(4);out.writeByte(1);out.writeShort(443);out.write(ipv4.address);out.writeByte(0);out.flush()
                     val reply=ByteArray(8);input.readFully(reply)
                     if((reply[1].toInt() and 255)!=90)throw IOException("SOCKS4 مقصد را رد کرد")
-                    raw
+                    connected
                 }
                 "SOCKS5" -> {
-                    val input=DataInputStream(raw.getInputStream());val out=DataOutputStream(raw.getOutputStream())
+                    val input=DataInputStream(connected.getInputStream());val out=DataOutputStream(connected.getOutputStream())
                     out.write(byteArrayOf(5,1,0));out.flush()
                     val greeting=ByteArray(2);input.readFully(greeting)
                     if(greeting[0].toInt()!=5 || greeting[1].toInt()!=0)throw IOException("SOCKS5 احراز اولیه ناموفق")
@@ -273,19 +274,20 @@ object ProxyScanner {
                         else -> throw IOException("پاسخ آدرس SOCKS5 نامعتبر")
                     }
                     val portBytes=ByteArray(2);input.readFully(portBytes)
-                    raw
+                    connected
                 }
                 else -> throw IOException("پروتکل پشتیبانی نمی‌شود")
             }
+            val proxy=proxySocket ?: throw IOException("پروکسی سوکت ایجاد نشد")
             if(p.protocol=="HTTP" || p.protocol=="HTTPS"){
-                val out=proxySocket.getOutputStream();val input=proxySocket.getInputStream()
+                val out=proxy.getOutputStream();val input=proxy.getInputStream()
                 val request="CONNECT $target:443 HTTP/1.1\r\nHost: $target:443\r\nProxy-Connection: keep-alive\r\n\r\n"
                 out.write(request.toByteArray(Charsets.US_ASCII));out.flush()
                 val status=parseStatus(readHttpLine(input))
                 if(status!=200)throw IOException("پروکسی CONNECT ناموفق: $status")
                 readHeaders(input)
             }
-            val tls=tlsSocket(proxySocket,target)
+            val tls=tlsSocket(proxy,target)
             proxySocket=null;raw=null
             return tls
         } catch(e:Exception) {
