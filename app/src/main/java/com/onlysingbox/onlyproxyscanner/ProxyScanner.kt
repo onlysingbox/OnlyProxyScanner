@@ -241,7 +241,7 @@ object ProxyScanner {
             val proxy=proxySocket ?: throw IOException("پروکسی سوکت ایجاد نشد")
             val out=proxy.getOutputStream()
             val input=proxy.getInputStream()
-            val request="CONNECT $target:443 HTTP/1.1\r\\nHost: $target:443\r\\nProxy-Connection: keep-alive\r\\n\r\\n"
+            val request="CONNECT $target:443 HTTP/1.1\r\nHost: $target:443\r\nProxy-Connection: keep-alive\r\n\r\n"
             out.write(request.toByteArray(Charsets.US_ASCII));out.flush()
             val status=parseStatus(readHttpLine(input))
             if(status!=200)throw IOException("پروکسی CONNECT ناموفق: $status")
