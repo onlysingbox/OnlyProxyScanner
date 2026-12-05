@@ -155,7 +155,7 @@ object ProxyScanner {
                     .createSocket(raw,host,port,true).let{it as SSLSocket}
                     .apply{soTimeout=6500;startHandshake()}
             }else raw
-            val request="CONNECT $target:$TARGET_PORT HTTP/1.1\\r\\nHost: $target:$TARGET_PORT\\r\\nProxy-Connection: keep-alive\\r\\n\\r\\n"
+            val request="CONNECT $target:$TARGET_PORT HTTP/1.1\r\nHost: $target:$TARGET_PORT\r\nProxy-Connection: keep-alive\r\n\r\n"
             proxySocket.getOutputStream().write(request.toByteArray(Charsets.US_ASCII))
             proxySocket.getOutputStream().flush()
             val reader=BufferedReader(InputStreamReader(proxySocket.getInputStream(),Charsets.US_ASCII))
