@@ -280,15 +280,55 @@ object ProxyScanner {
         return tls
     }
 
+    private fun openHttpConnectTunnel(p:ProxyItem,target:String,proxyTls:Boolean):SSLSocket {
+        var raw:Socket?=null
+        var proxySocket:Socket?=null
+        try {
+            val connected=socket(p.host,p.port)
+            raw=connected
+            proxySocket=if(proxyTls) tlsSocket(connected,p.host,p.port) else connected
+            val proxy=proxySocket ?: throw IOException("پروکسی سوکت ایجاد نشد")
+            val out=proxy.getOutputStream()
+            val input=proxy.getInputStream()
+            val request="CONNECT $target:443 HTTP/1.1\\r\\nHost: $target:443\\r\\nProxy-Connection: keep-alive\\r\\n\\r\\n"
+            out.write(request.toByteArray(Charsets.US_ASCII));out.flush()
+            val status=parseStatus(readHttpLine(input))
+            if(status!=200)throw IOException("پروکسی CONNECT ناموفق: $status")
+            readHeaders(input)
+            val tls=tlsSocket(proxy,target)
+            proxySocket=null;raw=null
+            return tls
+        } catch(e:Exception) {
+            try{proxySocket?.close()}catch(_:Exception){}
+            try{raw?.close()}catch(_:Exception){}
+            throw e
+        }
+    }
+
     private fun openTlsTunnel(p:ProxyItem,target:String):SSLSocket {
+        if(p.protocol=="HTTP") return openHttpConnectTunnel(p,target,false)
+        if(p.protocol=="HTTPS") {
+            // Many public lists label ordinary HTTP CONNECT proxies as "HTTPS".
+            // Try TLS-to-proxy first, then plain HTTP CONNECT on a fresh socket.
+            var tlsModeError:Exception?=null
+            try {
+                return openHttpConnectTunnel(p,target,true)
+            } catch(e:Exception) {
+                tlsModeError=e
+            }
+            try {
+                return openHttpConnectTunnel(p,target,false)
+            } catch(plainError:Exception) {
+                throw IOException("HTTPS proxy failed in TLS and HTTP CONNECT modes; TLS: ${tlsModeError?.message}; HTTP: ${plainError.message}",plainError)
+            }
+        }
+
         var raw:Socket?=null
         var proxySocket:Socket?=null
         try {
             val connected=socket(p.host,p.port)
             raw=connected
             proxySocket=when(p.protocol){
-                "HTTP" -> connected
-                "HTTPS" -> tlsSocket(connected,p.host,p.port)
                 "SOCKS4" -> {
                     val out=DataOutputStream(connected.getOutputStream());val input=DataInputStream(connected.getInputStream())
                     val ipv4=InetAddress.getAllByName(target).firstOrNull{it is Inet4Address} ?: throw IOException("DNS مقصد ناموفق")
@@ -318,14 +358,6 @@ object ProxyScanner {
                 else -> throw IOException("پروتکل پشتیبانی نمی‌شود")
             }
             val proxy=proxySocket ?: throw IOException("پروکسی سوکت ایجاد نشد")
-            if(p.protocol=="HTTP" || p.protocol=="HTTPS"){
-                val out=proxy.getOutputStream();val input=proxy.getInputStream()
-                val request="CONNECT $target:443 HTTP/1.1\r\nHost: $target:443\r\nProxy-Connection: keep-alive\r\n\r\n"
-                out.write(request.toByteArray(Charsets.US_ASCII));out.flush()
-                val status=parseStatus(readHttpLine(input))
-                if(status!=200)throw IOException("پروکسی CONNECT ناموفق: $status")
-                readHeaders(input)
-            }
             val tls=tlsSocket(proxy,target)
             proxySocket=null;raw=null
             return tls
