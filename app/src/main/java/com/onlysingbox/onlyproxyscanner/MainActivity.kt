@@ -335,7 +335,7 @@ fun ProxyRow(item:ProxyItem,onCopy:()->Unit){Card(Modifier.fillMaxWidth(),shape=
     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
         Text(item.address,fontWeight=FontWeight.SemiBold)
         Text(item.protocol+" • "+item.status+" • "+item.source,style=MaterialTheme.typography.labelSmall)
-        Text("تاخیر: "+(item.latency?.let{"$it ms"}?:"ناموفق")+"  |  "+when(item.status){"فعال"->"تلگرام: متصل";"تلگرام قطع"->"اینترنت خارجی وصل، تلگرام قطع";"غیرفعال"->"اتصال خارجی: ناموفق";else->"بررسی‌نشده"},style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Medium)
+        Text("پینگ URL: "+(item.latency?.let{"$it ms"}?:"ناموفق")+"  |  "+when(item.status){"فعال"->"تلگرام: متصل";"تلگرام قطع"->"اینترنت خارجی وصل، تلگرام قطع";"غیرفعال"->"اتصال خارجی: ناموفق";else->"بررسی‌نشده"},style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Medium)
         if(!item.testError.isNullOrBlank())Text(item.testError,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.error,maxLines=2)
     }
     Column(horizontalAlignment=Alignment.End){Text(item.latency?.let{"$it ms"}?:"—",fontWeight=FontWeight.Bold);TextButton(onClick=onCopy){Text("کپی IP:PORT")}}
