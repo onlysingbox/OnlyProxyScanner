@@ -50,7 +50,7 @@ object ProxyScanner {
         ProxySource("https://raw.githubusercontent.com/hproxy-com/free-proxy-list/main/socks5.txt","SOCKS5")
     )
     fun sourceCount(protocol:String="همه"):Int=sources.count{protocol=="همه"||it.protocol==protocol}
-    suspend fun fetchProxies(protocol:String="همه",startIndex:Int=0,onBatch:(Int,List<ProxyItem>)->Unit={}):List<ProxyItem> = withContext(Dispatchers.IO){
+    suspend fun fetchProxies(protocol:String="همه",startIndex:Int=0,onBatch:(Int,List<ProxyItem>)->Unit={_,_->}):List<ProxyItem> = withContext(Dispatchers.IO){
         val selected=sources.filter{protocol=="همه"||it.protocol==protocol}
         val out=linkedMapOf<String,ProxyItem>()
         selected.drop(startIndex.coerceIn(0,selected.size)).chunked(8).forEachIndexed{batchIndex,batch->
