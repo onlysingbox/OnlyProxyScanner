@@ -8,6 +8,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -148,16 +150,46 @@ fun ProxyScannerScreen(){
                     Text("سرورها (${proxies.size})",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
                     Text("نوع پروکسی",style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.SemiBold)
                 }
-                Row(horizontalArrangement=Arrangement.spacedBy(3.dp)){
-                    listOf("همه","HTTP","HTTPS","SOCKS4","SOCKS5").forEach{k->FilterChip(selected=protocolFilter==k,onClick={protocolFilter=k},label={Text(k)})}
+                // Server protocol buttons stay directly under the server title.
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement=Arrangement.spacedBy(3.dp),
+                    verticalAlignment=Alignment.CenterVertically
+                ){
+                    listOf("همه","HTTP","HTTPS","SOCKS4","SOCKS5").forEach{k->
+                        FilterChip(
+                            selected=protocolFilter==k,
+                            onClick={protocolFilter=k},
+                            label={Text(k,style=MaterialTheme.typography.labelSmall)},
+                            border=null
+                        )
+                    }
                 }
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically){
+                // Status and source filters share one compact horizontal row.
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement=Arrangement.spacedBy(4.dp),
+                    verticalAlignment=Alignment.CenterVertically
+                ){
                     Text("وضعیت",style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.SemiBold)
-                    listOf("همه","فعال","غیرفعال").forEach{k->FilterChip(selected=statusFilter==k,onClick={statusFilter=k},label={Text(k,style=MaterialTheme.typography.labelSmall)},border=null)}
-                }
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically){
+                    listOf("همه","فعال","غیرفعال").forEach{k->
+                        FilterChip(
+                            selected=statusFilter==k,
+                            onClick={statusFilter=k},
+                            label={Text(k,style=MaterialTheme.typography.labelSmall)},
+                            border=null
+                        )
+                    }
+                    Spacer(Modifier.width(4.dp))
                     Text("منبع",style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.SemiBold)
-                    listOf("همه","ورود دستی","منابع عمومی").forEach{k->FilterChip(selected=sourceFilter==k,onClick={sourceFilter=k},label={Text(k,style=MaterialTheme.typography.labelSmall)},border=null)}
+                    listOf("همه","ورود دستی","منابع عمومی").forEach{k->
+                        FilterChip(
+                            selected=sourceFilter==k,
+                            onClick={sourceFilter=k},
+                            label={Text(k,style=MaterialTheme.typography.labelSmall)},
+                            border=null
+                        )
+                    }
                 }
                 Text(message,style=MaterialTheme.typography.bodySmall,maxLines=1,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 val visible=proxies.filter{(protocolFilter=="همه"||it.protocol==protocolFilter)&&(statusFilter=="همه"||it.status==statusFilter)&&(sourceFilter=="همه"||it.source==sourceFilter)}
