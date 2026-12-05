@@ -56,6 +56,7 @@ fun ProxyScannerScreen(){
     var protocolFilter by remember{mutableStateOf("همه")}
     var statusFilter by remember{mutableStateOf("همه")}
     var sourceFilter by remember{mutableStateOf("همه")}
+    var searchProtocol by remember{mutableStateOf("همه")}
     var showClearConfirm by remember{mutableStateOf(false)}
     var showImport by remember{mutableStateOf(false)}
     var text by remember{mutableStateOf("")}
@@ -97,16 +98,24 @@ fun ProxyScannerScreen(){
                 Button(onClick={runPending()},enabled=!scanning&&pending>0,modifier=Modifier.fillMaxWidth()){Text("ادامه از محل توقف ($pending)")}
                 Row(horizontalArrangement=Arrangement.spacedBy(7.dp),modifier=Modifier.fillMaxWidth()){
                     OutlinedButton(onClick={if(!scanning&&proxies.isNotEmpty()){val reset=proxies.map{it.copy(latency=null,status="در انتظار")};proxies=reset;scanned=0;persist();runPending(reset)}},enabled=!scanning&&proxies.isNotEmpty(),modifier=Modifier.weight(1f)){Text("شروع از اول")}
+                Text("انتخاب پروتکل برای جستجوی منابع",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
+                Text("تعداد منابع این انتخاب: ${ProxyScanner.sourceCount(searchProtocol)}",style=MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                    listOf("همه","HTTP","HTTPS").forEach{k->FilterChip(selected=searchProtocol==k,onClick={searchProtocol=k},label={Text(k)})}
+                }
+                Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                    listOf("SOCKS4","SOCKS5").forEach{k->FilterChip(selected=searchProtocol==k,onClick={searchProtocol=k},label={Text(k)})}
+                }
                     OutlinedButton(onClick={
-                        if(!scanning){scanning=true;message="جستجوی منابع عمومی..."
+                        if(!scanning){scanning=true;message="جستجوی منابع ${searchProtocol}..."
                             job=scope.launch{try{
-                                val found=ProxyScanner.fetchProxies();val keys=proxies.map{it.protocol+":"+it.address}.toSet()
+                                val found=ProxyScanner.fetchProxies(searchProtocol);val keys=proxies.map{it.protocol+":"+it.address}.toSet()
                                 val added=found.filter{it.protocol+":"+it.address !in keys}
                                 proxies=(proxies+added).distinctBy{it.protocol+":"+it.address};scanned=proxies.count{it.status=="فعال"||it.status=="غیرفعال"}
-                                message="${found.size} پروکسی پیدا شد؛ ${added.size} سرور جدید اضافه شد.";persist()
+                                message="${found.size} پروکسی از منابع ${searchProtocol} پیدا شد؛ ${added.size} سرور جدید اضافه شد.";persist()
                             }catch(_:CancellationException){message="جستجوی منابع متوقف شد."}catch(e:Exception){message="خطا: "+(e.message?:"نامشخص")}finally{scanning=false;job=null}}
                         }
-                    },enabled=!scanning,modifier=Modifier.weight(1f)){Text("جستجوی منابع")}
+                    },enabled=!scanning,modifier=Modifier.weight(1f) ){Text(if(searchProtocol=="همه")"جستجوی همه منابع" else "جستجوی ${searchProtocol}")}
                 }
                 Row(horizontalArrangement=Arrangement.spacedBy(7.dp),modifier=Modifier.fillMaxWidth()){
                     OutlinedButton(onClick={showImport=true},enabled=!scanning,modifier=Modifier.weight(1f)){Text("ورود دستی / چسباندن")}
@@ -130,7 +139,7 @@ fun ProxyScannerScreen(){
                 val visible=proxies.filter{(protocolFilter=="همه"||it.protocol==protocolFilter)&&(statusFilter=="همه"||it.status==statusFilter)&&(sourceFilter=="همه"||it.source==sourceFilter)}
                 if(visible.isEmpty())Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){Text("موردی برای نمایش نیست.")}
                 else LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)){items(visible,key={it.protocol+":"+it.address}){p->ProxyRow(p){clipboard.setText(AnnotatedString(p.address))}}}
-                Text("HTTPS یعنی TLS تا خود پروکسی؛ HTTP با CONNECT و SOCKS4/5 با handshake مخصوص تست می‌شوند.",style=MaterialTheme.typography.bodySmall)
+                Text("HTTP و HTTPS با آزمون CONNECT (پشتیبانی تونل امن) و SOCKS4/5 با handshake اختصاصی بررسی می‌شوند.",style=MaterialTheme.typography.bodySmall)
                 Text("پروکسی عمومی ناشناس قابل اعتماد نیست؛ اطلاعات حساس ارسال نکنید.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)
             }
         }
