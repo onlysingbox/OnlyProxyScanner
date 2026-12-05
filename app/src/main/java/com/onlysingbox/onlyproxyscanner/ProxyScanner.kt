@@ -177,10 +177,10 @@ object ProxyScanner {
                 if(download!!<=0.0)throw IOException("سرعت دانلود قابل محاسبه نیست")
             } finally { try{tunnel.close()}catch(_:Exception){} }
 
-            val uploadStarted=System.nanoTime()
             val uploadTunnel=openTlsTunnel(p,TEST_HOST)
             try {
                 uploadTunnel.soTimeout=READ_TIMEOUT
+                val uploadStarted=System.nanoTime()
                 val out=uploadTunnel.getOutputStream()
                 val input=BufferedInputStream(uploadTunnel.getInputStream())
                 val body=ByteArray(UPLOAD_BYTES)
