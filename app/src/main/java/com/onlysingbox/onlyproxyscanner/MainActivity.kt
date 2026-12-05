@@ -61,6 +61,7 @@ fun ProxyScannerScreen(){
     var protocolFilter by remember{mutableStateOf("همه")}
     var statusFilter by remember{mutableStateOf("همه")}
     var sourceFilter by remember{mutableStateOf("همه")}
+    var searchProtocol by remember{mutableStateOf("همه")}
         var showClearConfirm by remember{mutableStateOf(false)}
     var showImport by remember{mutableStateOf(false)}
     var text by remember{mutableStateOf("")}
@@ -122,6 +123,56 @@ fun ProxyScannerScreen(){
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                     OutlinedButton(onClick={job?.cancel();message="درخواست توقف ارسال شد."},enabled=scanning,modifier=Modifier.weight(1f),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text("توقف عملیات")}
                     OutlinedButton(onClick={showClearConfirm=true},enabled=!scanning&&proxies.isNotEmpty(),modifier=Modifier.weight(1f),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text("پاک کردن همه")}
+                }
+                Text("جستجوی پروکسی‌های قابل اتصال",style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold)
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(3.dp),verticalAlignment=Alignment.CenterVertically){
+                    listOf("همه","HTTP","HTTPS","SOCKS4","SOCKS5").forEach{k->
+                        FilterChip(selected=searchProtocol==k,onClick={searchProtocol=k},label={Text(k,style=MaterialTheme.typography.labelSmall)},modifier=Modifier.weight(1f),border=null)
+                    }
+                }
+                OutlinedButton(onClick={
+                    if(!scanning){
+                        scanning=true
+                        message="دریافت فهرست پروکسی‌ها..."
+                        job=scope.launch{
+                            try{
+                                val found=ProxyScanner.fetchProxies(searchProtocol)
+                                val manual=proxies.filter{it.source=="ورود دستی"}
+                                val candidates=found.distinctBy{it.protocol+":"+it.address}.map{it.copy(status="در صف آزمایش",latency=null)}
+                                proxies=(manual+candidates).distinctBy{it.protocol+":"+it.address}
+                                scanned=0
+                                persist()
+                                if(candidates.isEmpty()){
+                                    message="از منابع انتخاب‌شده پروکسی‌ای دریافت نشد."
+                                }else{
+                                    message="آزمایش واقعی اینترنت برای ${candidates.size} پروکسی..."
+                                    val checked=ProxyScanner.testAll(candidates,{done,total->
+                                        scanned=done
+                                        message="آزمایش اتصال واقعی: $done از $total"
+                                        persist()
+                                    },{result->
+                                        proxies=(proxies.filterNot{it.protocol==result.protocol&&it.address==result.address}+result)
+                                        persist()
+                                    })
+                                    val working=checked.filter{it.status=="فعال"}
+                                    proxies=(manual+working).distinctBy{it.protocol+":"+it.address}
+                                    scanned=checked.size
+                                    message="پایان جستجو: ${working.size} پروکسی واقعاً به اینترنت وصل شد؛ موارد ناموفق حذف شدند."
+                                    persist()
+                                }
+                            }catch(_:CancellationException){
+                                proxies=proxies.filter{it.source=="ورود دستی"||it.status=="فعال"}
+                                message="جستجو متوقف شد؛ فقط پروکسی‌های دستی و تأییدشده باقی ماندند."
+                                persist()
+                            }catch(e:Exception){
+                                proxies=proxies.filter{it.source=="ورود دستی"||it.status=="فعال"}
+                                message="خطا در جستجو: "+(e.message?:"نامشخص")
+                                persist()
+                            }finally{scanning=false;job=null}
+                        }
+                    }
+                },enabled=!scanning,modifier=Modifier.fillMaxWidth()){
+                    Text(if(scanning)"در حال بررسی..." else "جستجو و نگهداری فقط پروکسی‌های وصل")
                 }
                 Text("افزودن پروکسی",style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold)
                 Row(horizontalArrangement=Arrangement.spacedBy(7.dp),modifier=Modifier.fillMaxWidth()){
