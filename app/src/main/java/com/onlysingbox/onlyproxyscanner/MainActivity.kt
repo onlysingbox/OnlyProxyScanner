@@ -41,7 +41,7 @@ private fun loadSaved(context:Context):Pair<List<ProxyItem>,Int>{
         val o=a.optJSONObject(i)?:continue
         items+=ProxyItem(o.optString("host"),o.optInt("port"),o.optString("protocol","HTTP"),if(o.isNull("latency"))null else o.optLong("latency"),o.optString("status","در انتظار"),o.optString("source","منابع عمومی"),if(o.isNull("downloadMbps"))null else o.optDouble("downloadMbps"),if(o.isNull("uploadMbps"))null else o.optDouble("uploadMbps"),if(o.isNull("testError"))null else o.optString("testError"))
     }}catch(_:Exception){}
-    return items to prefs.getInt("scanned",items.count{it.status=="فعال"||it.status=="تلگرام قطع"||it.status=="غیرفعال"})
+    return items to prefs.getInt("scanned",items.count{it.status=="سایت تلگرام پاسخ داد"||it.status=="سایت تلگرام ناموفق"||it.status=="غیرفعال"})
 }
 private fun saveSaved(context:Context,items:List<ProxyItem>,scanned:Int){
     val a=JSONArray();items.forEach{p->a.put(JSONObject().apply{put("host",p.host);put("port",p.port);put("protocol",p.protocol);put("latency",p.latency?:JSONObject.NULL);put("status",p.status);put("source",p.source);put("downloadMbps",p.downloadMbps?:JSONObject.NULL);put("uploadMbps",p.uploadMbps?:JSONObject.NULL);put("testError",p.testError?:JSONObject.NULL)})}
@@ -73,7 +73,7 @@ fun ProxyScannerScreen(){
     val filePicker= rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
         if(uri!=null)try{text=context.contentResolver.openInputStream(uri)?.bufferedReader()?.use{it.readText()}.orEmpty();showImport=true}catch(e:Exception){message="خطا در خواندن فایل: "+(e.message?:"نامشخص")}
     }
-    val active=proxies.count{it.status=="فعال"};val finished=proxies.count{it.status=="فعال"||it.status=="تلگرام قطع"||it.status=="غیرفعال"}
+    val active=proxies.count{it.status=="سایت تلگرام پاسخ داد"};val finished=proxies.count{it.status=="سایت تلگرام پاسخ داد"||it.status=="سایت تلگرام ناموفق"||it.status=="غیرفعال"}
     val pending=proxies.count{it.status=="در انتظار"||it.status=="در صف آزمایش"}
     fun persist(){saveSaved(context,proxies,scanned)}
     fun runPending(list:List<ProxyItem> = proxies){
@@ -83,10 +83,10 @@ fun ProxyScannerScreen(){
         scanning=true;message="آزمایش "+queue.size+" سرور..."
         job=scope.launch{
             try{
-                ProxyScanner.testAll(queue,{done,total->scanned=list.count{it.status=="فعال"||it.status=="تلگرام قطع"||it.status=="غیرفعال"||it.status=="ناقص"}+done;message="بررسی اتصال: "+scanned+" از "+proxies.size;persist()},{r->
-                    proxies=proxies.map{if(it.protocol==r.protocol&&it.address==r.address)r else it};scanned=proxies.count{it.status=="فعال"||it.status=="تلگرام قطع"||it.status=="غیرفعال"||it.status=="ناقص"};persist()
+                ProxyScanner.testAll(queue,{done,total->scanned=list.count{it.status=="سایت تلگرام پاسخ داد"||it.status=="سایت تلگرام ناموفق"||it.status=="غیرفعال"||it.status=="ناقص"}+done;message="بررسی اتصال: "+scanned+" از "+proxies.size;persist()},{r->
+                    proxies=proxies.map{if(it.protocol==r.protocol&&it.address==r.address)r else it};scanned=proxies.count{it.status=="سایت تلگرام پاسخ داد"||it.status=="سایت تلگرام ناموفق"||it.status=="غیرفعال"||it.status=="ناقص"};persist()
                 })
-                message="پایان آزمایش؛ "+proxies.count{it.status=="فعال"}+" سرور فعال."
+                message="پایان آزمایش؛ "+proxies.count{it.status=="سایت تلگرام پاسخ داد"}+" سرور فعال."
             }catch(_:CancellationException){message="متوقف شد؛ نتایج ذخیره شدند. ادامه از سرورهای باقی‌مانده ممکن است.";persist()}
             catch(e:Exception){message="خطا: "+(e.message?:"نامشخص");persist()}
             finally{scanning=false;job=null}
@@ -104,10 +104,10 @@ fun ProxyScannerScreen(){
                     message="بررسی پروکسی‌های دستی: $done از $total"
                 },{result->
                     proxies=proxies.map{if(it.protocol==result.protocol&&it.address==result.address)result.copy(source="ورود دستی") else it}
-                    scanned=proxies.count{it.status=="فعال"||it.status=="تلگرام قطع"||it.status=="غیرفعال"||it.status=="ناقص"}
+                    scanned=proxies.count{it.status=="سایت تلگرام پاسخ داد"||it.status=="سایت تلگرام ناموفق"||it.status=="غیرفعال"||it.status=="ناقص"}
                     persist()
                 })
-                val alive=proxies.count{it.source=="ورود دستی"&&it.status=="فعال"}
+                val alive=proxies.count{it.source=="ورود دستی"&&it.status=="سایت تلگرام پاسخ داد"}
                 val incomplete=0
                 message="پایان بررسی دستی: $alive سالم، ${manual.size-alive} غیرفعال."
                 persist()
@@ -129,7 +129,7 @@ fun ProxyScannerScreen(){
                 }
                 Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(3.dp)){
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-                    listOf("کل" to proxies.size, "فعال" to active, "بررسی‌شده" to finished).forEach { (label, value) ->
+                    listOf("کل" to proxies.size, "سایت تلگرام پاسخ داد" to active, "بررسی‌شده" to finished).forEach { (label, value) ->
                         Surface(
                             modifier=Modifier.weight(1f),
                             shape=RoundedCornerShape(8.dp),
@@ -160,7 +160,7 @@ fun ProxyScannerScreen(){
                                             fetchOffset=next
                                             val manual=proxies.filter{it.source=="ورود دستی"}
                                             val additions=batch.distinctBy{it.protocol+":"+it.address}.map{it.copy(status="در صف آزمایش",latency=null,source="منابع عمومی")}
-                                            proxies=(manual+proxies.filter{it.source=="منابع عمومی"&&(it.status=="فعال"||it.status=="تلگرام قطع")}+additions).distinctBy{it.protocol+":"+it.address}
+                                            proxies=(manual+proxies.filter{it.source=="منابع عمومی"&&(it.status=="سایت تلگرام پاسخ داد"||it.status=="سایت تلگرام ناموفق")}+additions).distinctBy{it.protocol+":"+it.address}
                                             prefs.edit().putInt("fetch_offset",next).putString("search_phase","FETCH").apply()
                                             message="دریافت منابع: $next از ${ProxyScanner.sourceCount(searchProtocol)}"
                                             persist()
@@ -185,15 +185,15 @@ fun ProxyScannerScreen(){
                                             message="آزمایش اتصال اینترنت: $done از $total"
                                             persist()
                                         },{result->
-                                            proxies=if(result.status=="فعال"||result.status=="تلگرام قطع"){
+                                            proxies=if(result.status=="سایت تلگرام پاسخ داد"||result.status=="سایت تلگرام ناموفق"){
                                                 (proxies.filterNot{it.protocol==result.protocol&&it.address==result.address}+result)
                                             }else{
                                                 proxies.filterNot{it.protocol==result.protocol&&it.address==result.address}
                                             }
-                                            scanned=proxies.count{it.status=="فعال"||it.status=="تلگرام قطع"||it.status=="غیرفعال"}
+                                            scanned=proxies.count{it.status=="سایت تلگرام پاسخ داد"||it.status=="سایت تلگرام ناموفق"||it.status=="غیرفعال"}
                                             persist()
                                         })
-                                        val alive=proxies.count{it.source=="منابع عمومی"&&it.status=="فعال"}
+                                        val alive=proxies.count{it.source=="منابع عمومی"&&it.status=="سایت تلگرام پاسخ داد"}
                                         searchPhase="FETCH"
                                         fetchOffset=0
                                         prefs.edit().putString("search_phase","FETCH").putInt("fetch_offset",0).apply()
@@ -279,7 +279,7 @@ fun ProxyScannerScreen(){
                     verticalAlignment=Alignment.CenterVertically
                 ){
                     Text("وضعیت",style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.SemiBold)
-                    listOf("همه","فعال","تلگرام قطع","غیرفعال").forEach{k->
+                    listOf("همه","سایت تلگرام پاسخ داد","سایت تلگرام ناموفق","غیرفعال").forEach{k->
                         FilterChip(
                             selected=statusFilter==k,
                             onClick={statusFilter=k},
@@ -299,10 +299,10 @@ fun ProxyScannerScreen(){
                     }
                 }
                 Text(message,style=MaterialTheme.typography.bodySmall,maxLines=1,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                val visible=proxies.filter{(protocolFilter=="همه"||it.protocol==protocolFilter)&&(statusFilter=="همه"||it.status==statusFilter)&&(sourceFilter=="همه"||it.source==sourceFilter)}.sortedWith(compareBy<ProxyItem>({when(it.status){"فعال"->0;"تلگرام قطع"->1;"غیرفعال"->2;else->3}},{it.latency?:Long.MAX_VALUE}))
+                val visible=proxies.filter{(protocolFilter=="همه"||it.protocol==protocolFilter)&&(statusFilter=="همه"||it.status==statusFilter)&&(sourceFilter=="همه"||it.source==sourceFilter)}.sortedWith(compareBy<ProxyItem>({when(it.status){"سایت تلگرام پاسخ داد"->0;"سایت تلگرام ناموفق"->1;"غیرفعال"->2;else->3}},{it.latency?:Long.MAX_VALUE}))
                 if(visible.isEmpty())Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){Text("موردی برای نمایش نیست.")}
                 else LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)){items(visible,key={it.protocol+":"+it.address}){p->ProxyRow(p){clipboard.setText(AnnotatedString(p.address))}}}
-                Text("تست تاخیر و بازشدن Telegram از مسیر پروکسی؛ سرورهای تلگرام‌دار بر اساس کمترین تاخیر مرتب می‌شوند.",style=MaterialTheme.typography.labelSmall)
+                Text("تست URL از مسیر پروکسی است، نه پینگ ICMP. پاسخ سایت تلگرام به معنی کارکرد اپ تلگرام نیست؛ اپ باید جداگانه روی گوشی آزمایش شود.",style=MaterialTheme.typography.labelSmall)
                 }
                 Text("پروکسی عمومی ناشناس قابل اعتماد نیست؛ اطلاعات حساس ارسال نکنید.",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.error,maxLines=1)
             }
@@ -323,7 +323,7 @@ fun ProxyScannerScreen(){
     },confirmButton={TextButton(onClick={
         val parsed=ProxyScanner.parseProxyText(text,fallback);val keys=proxies.map{it.protocol+":"+it.address}.toSet()
         val added=parsed.filter{it.protocol+":"+it.address !in keys}
-        proxies=(proxies+added).distinctBy{it.protocol+":"+it.address};scanned=proxies.count{it.status=="فعال"||it.status=="تلگرام قطع"||it.status=="غیرفعال"}
+        proxies=(proxies+added).distinctBy{it.protocol+":"+it.address};scanned=proxies.count{it.status=="سایت تلگرام پاسخ داد"||it.status=="سایت تلگرام ناموفق"||it.status=="غیرفعال"}
         persist();message="${parsed.size} مورد شناسایی شد؛ ${added.size} مورد جدید اضافه شد.";text="";showImport=false
     }){Text("وارد کردن و تفکیک")}},dismissButton={TextButton(onClick={showImport=false}){Text("انصراف")}})
 }
@@ -335,7 +335,7 @@ fun ProxyRow(item:ProxyItem,onCopy:()->Unit){Card(Modifier.fillMaxWidth(),shape=
     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
         Text(item.address,fontWeight=FontWeight.SemiBold)
         Text(item.protocol+" • "+item.status+" • "+item.source,style=MaterialTheme.typography.labelSmall)
-        Text("پینگ URL: "+(item.latency?.let{"$it ms"}?:"ناموفق")+"  |  "+when(item.status){"فعال"->"تلگرام: متصل";"تلگرام قطع"->"اینترنت خارجی وصل، تلگرام قطع";"غیرفعال"->"اتصال خارجی: ناموفق";else->"بررسی‌نشده"},style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Medium)
+        Text("پینگ URL: "+(item.latency?.let{"$it ms"}?:"ناموفق")+"  |  "+when(item.status){"سایت تلگرام پاسخ داد"->"سایت تلگرام پاسخ داد؛ اپ تلگرام تأیید نشده";"سایت تلگرام ناموفق"->"اینترنت خارجی وصل؛ سایت تلگرام ناموفق";"غیرفعال"->"اتصال سایت‌های آزمایش ناموفق";else->"بررسی‌نشده"},style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Medium)
         if(!item.testError.isNullOrBlank())Text(item.testError,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.error,maxLines=2)
     }
     Column(horizontalAlignment=Alignment.End){Text(item.latency?.let{"$it ms"}?:"—",fontWeight=FontWeight.Bold);TextButton(onClick=onCopy){Text("کپی IP:PORT")}}
