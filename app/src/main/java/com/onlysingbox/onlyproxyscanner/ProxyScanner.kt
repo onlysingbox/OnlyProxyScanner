@@ -133,6 +133,12 @@ object ProxyScanner {
     // Fast practical check: proxy tunnel + TLS + a real response from an international site.
     private const val CONNECT_TIMEOUT=2500
     private const val READ_TIMEOUT=3000
+    private val activeSockets = java.util.concurrent.ConcurrentHashMap.newKeySet<Socket>()
+
+    fun cancelActiveTests() {
+        activeSockets.toList().forEach { try { it.close() } catch (_:Exception) {} }
+        activeSockets.clear()
+    }
 
     private fun test(p:ProxyItem):TestResult {
         val targets=listOf(
@@ -156,7 +162,7 @@ object ProxyScanner {
                     val latency=((System.nanoTime()-started)/1_000_000).coerceAtLeast(1)
                     if(status in 200..399) return TestResult(latency,null,null,"اتصال بین‌المللی برقرار شد: $host (HTTP $status)",1)
                     errors.add("$host پاسخ HTTP $status")
-                } finally { try{tunnel.close()}catch(_:Exception){} }
+                } finally { try{tunnel.close()}catch(_:Exception){}; activeSockets.remove(tunnel) }
             } catch(e:Exception) {
                 errors.add("$host: ${e.message ?: "عدم دسترسی"}")
             }
@@ -169,6 +175,8 @@ object ProxyScanner {
             ?: throw IOException("پاسخ HTTP نامعتبر: $line")
 
     private fun socket(host:String,port:Int)=Socket().apply {
+        activeSockets.removeIf { it.isClosed }
+        activeSockets.add(this)
         connect(InetSocketAddress(host,port),CONNECT_TIMEOUT);soTimeout=READ_TIMEOUT;tcpNoDelay=true
     }
 
@@ -202,6 +210,7 @@ object ProxyScanner {
         tls.soTimeout=READ_TIMEOUT
         tls.sslParameters=tls.sslParameters.apply { endpointIdentificationAlgorithm="HTTPS" }
         tls.startHandshake()
+        activeSockets.add(tls)
         return tls
     }
 
