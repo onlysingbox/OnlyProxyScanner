@@ -94,7 +94,7 @@ object ProxyScanner {
                         conn.readTimeout=7000
                         conn.setRequestProperty("User-Agent","OnlyProxyScanner/1.3")
                         BufferedReader(InputStreamReader(conn.inputStream,Charsets.UTF_8)).useLines { lines ->
-                            lines.take(250).forEach { line ->
+                            lines.take(150).forEach { line ->
                                 sourceContext.ensureActive()
                                 val parsed=parseProxyText(line,src.protocol).firstOrNull()
                                 if(parsed!=null){
