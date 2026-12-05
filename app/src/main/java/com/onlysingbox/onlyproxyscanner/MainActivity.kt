@@ -122,7 +122,7 @@ fun ProxyScannerScreen(){
                 },enabled=!scanning,modifier=Modifier.fillMaxWidth()){Text(if(searchProtocol=="همه")"جستجو" else "جستجوی ${searchProtocol}")}
                 Text("جستجوی دستی",style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold)
                 Row(horizontalArrangement=Arrangement.spacedBy(7.dp),modifier=Modifier.fillMaxWidth()){
-                    OutlinedButton(onClick={clipboard.getText()?.text?.let{text=it;showImport=true}?:run{message="متن کلیپ‌بورد خالی است."},enabled=!scanning,modifier=Modifier.weight(1f)){Text("چسباندن دستی")}
+                    OutlinedButton(onClick={clipboard.getText()?.text?.let{text=it;showImport=true}?:run{message="متن کلیپ‌بورد خالی است."}},enabled=!scanning,modifier=Modifier.weight(1f)){Text("چسباندن دستی")}
                     OutlinedButton(onClick={filePicker.launch(arrayOf("text/plain","text/*","application/octet-stream"))},enabled=!scanning,modifier=Modifier.weight(1f)){Text("فایل متنی (TXT)")}
                 }
                 OutlinedButton(onClick={job?.cancel();message="درخواست توقف ارسال شد."},enabled=scanning,modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text("توقف عملیات")}
