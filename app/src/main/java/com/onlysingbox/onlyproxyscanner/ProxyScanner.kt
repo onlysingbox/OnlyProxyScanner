@@ -140,11 +140,16 @@ object ProxyScanner {
     private fun socket(host:String,port:Int)=Socket().apply{connect(InetSocketAddress(host,port),4500);soTimeout=6500}
     private fun tlsTunnel(raw:Socket,target:String):Boolean{
         return try{
-            (SSLSocketFactory.getDefault() as SSLSocketFactory)
-                .createSocket(raw,target,TARGET_PORT,true)
-                .let{it as SSLSocket}
-                .apply{soTimeout=6500;startHandshake();close()}
-            true
+            val tls=(SSLSocketFactory.getDefault() as SSLSocketFactory)
+                .createSocket(raw,target,TARGET_PORT,true) as SSLSocket
+            tls.soTimeout=6500
+            tls.startHandshake()
+            val request="HEAD / HTTP/1.1\\r\\nHost: $target\\r\\nConnection: close\\r\\n\\r\\n"
+            tls.getOutputStream().write(request.toByteArray(Charsets.US_ASCII))
+            tls.getOutputStream().flush()
+            val response=BufferedReader(InputStreamReader(tls.getInputStream(),Charsets.US_ASCII)).readLine()
+            tls.close()
+            response?.startsWith("HTTP/")==true
         }catch(e:Exception){try{raw.close()}catch(_:Exception){};false}
     }
     private fun http(host:String,port:Int,proxyTls:Boolean,target:String):Boolean{
