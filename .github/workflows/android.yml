@@ -52,10 +52,15 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get install -y librsvg2-bin
-          mkdir -p app/src/main/res/drawable-nodpi
-          rsvg-convert -w 512 -h 512 app/src/main/icon/onlyproxyscanner.svg \
-            -o app/src/main/res/drawable-nodpi/ic_launcher.png
-          test -s app/src/main/res/drawable-nodpi/ic_launcher.png
+          for spec in "mdpi 48" "hdpi 72" "xhdpi 96" "xxhdpi 144" "xxxhdpi 192"; do
+            set -- $spec
+            density="$1"
+            pixels="$2"
+            mkdir -p "app/src/main/res/mipmap-$density"
+            rsvg-convert -w "$pixels" -h "$pixels" app/src/main/icon/onlyproxyscanner.svg \
+              -o "app/src/main/res/mipmap-$density/ic_launcher.png"
+            test -s "app/src/main/res/mipmap-$density/ic_launcher.png"
+          done
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
