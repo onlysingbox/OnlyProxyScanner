@@ -2,11 +2,14 @@ package com.onlysingbox.onlyproxyscanner
 
 import android.content.Context
 import android.os.Bundle
+import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -87,10 +90,14 @@ fun ProxyScannerScreen(){
     }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl){
         Surface(Modifier.fillMaxSize()){
-            Column(Modifier.fillMaxSize().padding(14.dp)){
-                Text("OnlyProxyScanner",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
-                Text("ورود دستی از هر منبع یا جستجوی خودکار؛ چهار پروتکل مستقل.",style=MaterialTheme.typography.bodySmall)
-                Spacer(Modifier.height(8.dp))
+            Column(Modifier.fillMaxSize().padding(horizontal=12.dp, vertical=8.dp), verticalArrangement=Arrangement.spacedBy(5.dp)){
+                Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.SpaceBetween){
+                    Text("OnlyProxyScanner",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+                    Text("Android ${Build.VERSION.RELEASE}",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement=Arrangement.spacedBy(4.dp)){
+                Text("ورود دستی یا جستجوی خودکار؛ چهار پروتکل مستقل.",style=MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(3.dp))
                 Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
                     StatCard("کل",proxies.size.toString(),Modifier.weight(1f));StatCard("فعال",active.toString(),Modifier.weight(1f));StatCard("بررسی‌شده",finished.toString(),Modifier.weight(1f))
                 }
@@ -123,24 +130,30 @@ fun ProxyScannerScreen(){
                 }
                 OutlinedButton(onClick={job?.cancel();message="درخواست توقف ارسال شد."},enabled=scanning,modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text("توقف عملیات")}
                 OutlinedButton(onClick={showClearConfirm=true},enabled=!scanning&&proxies.isNotEmpty(),modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text("پاک کردن همه سرورها")}
-                Text(message,style=MaterialTheme.typography.bodyMedium)
-                Text("نوع پروکسی",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
+                Text(message,style=MaterialTheme.typography.bodySmall,maxLines=2)
+                }
+                Column(Modifier.weight(2f).fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(3.dp)){
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
+                    Text("سرورها (${proxies.size})",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
+                    Text("نوع پروکسی",style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.SemiBold)
+                }
                 Row(horizontalArrangement=Arrangement.spacedBy(3.dp)){
                     listOf("همه","HTTP","HTTPS","SOCKS4","SOCKS5").forEach{k->FilterChip(selected=protocolFilter==k,onClick={protocolFilter=k},label={Text(k)})}
                 }
-                Text("وضعیت سرور",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
+                Text("وضعیت",style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.SemiBold)
                 Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){
                     listOf("همه","فعال","غیرفعال").forEach{k->FilterChip(selected=statusFilter==k,onClick={statusFilter=k},label={Text(k)})}
                 }
-                Text("منبع سرور",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
+                Text("منبع",style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.SemiBold)
                 Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){
                     listOf("همه","ورود دستی","منابع عمومی").forEach{k->FilterChip(selected=sourceFilter==k,onClick={sourceFilter=k},label={Text(k)})}
                 }
                 val visible=proxies.filter{(protocolFilter=="همه"||it.protocol==protocolFilter)&&(statusFilter=="همه"||it.status==statusFilter)&&(sourceFilter=="همه"||it.source==sourceFilter)}
                 if(visible.isEmpty())Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){Text("موردی برای نمایش نیست.")}
                 else LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)){items(visible,key={it.protocol+":"+it.address}){p->ProxyRow(p){clipboard.setText(AnnotatedString(p.address))}}}
-                Text("HTTP و HTTPS با آزمون CONNECT (پشتیبانی تونل امن) و SOCKS4/5 با handshake اختصاصی بررسی می‌شوند.",style=MaterialTheme.typography.bodySmall)
-                Text("پروکسی عمومی ناشناس قابل اعتماد نیست؛ اطلاعات حساس ارسال نکنید.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)
+                Text("HTTP/HTTPS با CONNECT و SOCKS4/5 با handshake اختصاصی بررسی می‌شوند.",style=MaterialTheme.typography.labelSmall)
+                }
+                Text("پروکسی عمومی ناشناس قابل اعتماد نیست؛ اطلاعات حساس ارسال نکنید.",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.error,maxLines=1)
             }
         }
     }
