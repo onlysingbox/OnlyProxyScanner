@@ -50,7 +50,13 @@ object ProxyScanner {
         ProxySource("https://cdn.jsdelivr.net/gh/proxyscrape/free-proxy-list@main/proxies/protocols/socks5/data.txt","SOCKS5"),
         ProxySource("https://raw.githubusercontent.com/Dahono-com/free-proxy-list/main/proxies/socks5.txt","SOCKS5"),
         ProxySource("https://raw.githubusercontent.com/FusionProxies/free-proxy-list/main/proxies/socks5.txt","SOCKS5"),
-        ProxySource("https://raw.githubusercontent.com/maximilianfeix/free-proxy-list/main/socks5.txt","SOCKS5")
+        ProxySource("https://raw.githubusercontent.com/maximilianfeix/free-proxy-list/main/socks5.txt","SOCKS5"),
+
+        // HProxy: live-checked protocol-specific lists
+        ProxySource("https://raw.githubusercontent.com/hproxy-com/free-proxy-list/main/http.txt","HTTP"),
+        ProxySource("https://raw.githubusercontent.com/hproxy-com/free-proxy-list/main/https.txt","HTTPS"),
+        ProxySource("https://raw.githubusercontent.com/hproxy-com/free-proxy-list/main/socks4.txt","SOCKS4"),
+        ProxySource("https://raw.githubusercontent.com/hproxy-com/free-proxy-list/main/socks5.txt","SOCKS5")
     )
     fun parseProxyText(text:String,fallbackProtocol:String):List<ProxyItem>{
         val out=linkedMapOf<String,ProxyItem>()
@@ -94,7 +100,7 @@ object ProxyScanner {
                         conn.readTimeout=7000
                         conn.setRequestProperty("User-Agent","OnlyProxyScanner/1.3")
                         BufferedReader(InputStreamReader(conn.inputStream,Charsets.UTF_8)).useLines { lines ->
-                            lines.take(150).forEach { line ->
+                            lines.take(300).forEach { line ->
                                 sourceContext.ensureActive()
                                 val parsed=parseProxyText(line,src.protocol).firstOrNull()
                                 if(parsed!=null){
@@ -111,7 +117,7 @@ object ProxyScanner {
                 out["${item.protocol}:${item.host}:${item.port}"]=item
             }
         }
-        out.values.groupBy{it.protocol}.values.flatMap{it.take(1500)}
+        out.values.groupBy{it.protocol}.values.flatMap{it.take(2000)}
     }
     suspend fun testAll(items:List<ProxyItem>,onProgress:(Int,Int)->Unit,onResult:(ProxyItem)->Unit):List<ProxyItem> = withContext(Dispatchers.IO){
         val result=java.util.Collections.synchronizedList(mutableListOf<ProxyItem>());var done=0
