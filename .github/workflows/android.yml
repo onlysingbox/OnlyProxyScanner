@@ -47,19 +47,20 @@ jobs:
           keytool -list -keystore "${KEYSTORE_PATH}" -storepass "${ANDROID_KEYSTORE_PASSWORD}" -alias "${ANDROID_KEY_ALIAS}" >/dev/null
           echo "ANDROID_KEYSTORE_PATH=${KEYSTORE_PATH}" >> "${GITHUB_ENV}"
 
-      - name: Render launcher icon
+      - name: Render launcher icon from supplied wolf artwork
         shell: bash
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y librsvg2-bin
+          sudo apt-get install -y imagemagick
+          base64 --decode app/src/main/icon/onlyproxyscanner.jpg.base64 > /tmp/onlyproxyscanner-source.jpg
+          test -s /tmp/onlyproxyscanner-source.jpg
           for spec in "mdpi 48" "hdpi 72" "xhdpi 96" "xxhdpi 144" "xxxhdpi 192"; do
             set -- $spec
             density="$1"
             pixels="$2"
             mkdir -p "app/src/main/res/mipmap-$density"
-            rsvg-convert -w "$pixels" -h "$pixels" app/src/main/icon/onlyproxyscanner.svg \
-              -o "app/src/main/res/mipmap-$density/ic_launcher.png"
+            convert /tmp/onlyproxyscanner-source.jpg -filter Lanczos -resize "${pixels}x${pixels}^" -gravity center -extent "${pixels}x${pixels}" -strip "app/src/main/res/mipmap-$density/ic_launcher.png"
             test -s "app/src/main/res/mipmap-$density/ic_launcher.png"
           done
 
