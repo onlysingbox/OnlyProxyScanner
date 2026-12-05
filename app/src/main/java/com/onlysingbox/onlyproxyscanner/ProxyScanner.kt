@@ -85,6 +85,7 @@ object ProxyScanner {
             currentCoroutineContext().ensureActive()
             val results=batch.map { src ->
                 async(Dispatchers.IO) {
+                    val sourceContext=currentCoroutineContext()
                     val sourceItems=linkedMapOf<String,ProxyItem>()
                     var conn:HttpURLConnection?=null
                     try{
