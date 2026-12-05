@@ -98,6 +98,7 @@ fun ProxyScannerScreen(){
                 Button(onClick={runPending()},enabled=!scanning&&pending>0,modifier=Modifier.fillMaxWidth()){Text("ادامه از محل توقف ($pending)")}
                 Row(horizontalArrangement=Arrangement.spacedBy(7.dp),modifier=Modifier.fillMaxWidth()){
                     OutlinedButton(onClick={if(!scanning&&proxies.isNotEmpty()){val reset=proxies.map{it.copy(latency=null,status="در انتظار")};proxies=reset;scanned=0;persist();runPending(reset)}},enabled=!scanning&&proxies.isNotEmpty(),modifier=Modifier.weight(1f)){Text("شروع از اول")}
+                }
                 Text("انتخاب پروتکل برای جستجوی منابع",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
                 Text("تعداد منابع این انتخاب: ${ProxyScanner.sourceCount(searchProtocol)}",style=MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){
@@ -106,17 +107,16 @@ fun ProxyScannerScreen(){
                 Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){
                     listOf("SOCKS4","SOCKS5").forEach{k->FilterChip(selected=searchProtocol==k,onClick={searchProtocol=k},label={Text(k)})}
                 }
-                    OutlinedButton(onClick={
-                        if(!scanning){scanning=true;message="جستجوی منابع ${searchProtocol}..."
-                            job=scope.launch{try{
-                                val found=ProxyScanner.fetchProxies(searchProtocol);val keys=proxies.map{it.protocol+":"+it.address}.toSet()
-                                val added=found.filter{it.protocol+":"+it.address !in keys}
-                                proxies=(proxies+added).distinctBy{it.protocol+":"+it.address};scanned=proxies.count{it.status=="فعال"||it.status=="غیرفعال"}
-                                message="${found.size} پروکسی از منابع ${searchProtocol} پیدا شد؛ ${added.size} سرور جدید اضافه شد.";persist()
-                            }catch(_:CancellationException){message="جستجوی منابع متوقف شد."}catch(e:Exception){message="خطا: "+(e.message?:"نامشخص")}finally{scanning=false;job=null}}
-                        }
-                    },enabled=!scanning,modifier=Modifier.weight(1f) ){Text(if(searchProtocol=="همه")"جستجوی همه منابع" else "جستجوی ${searchProtocol}")}
-                }
+                OutlinedButton(onClick={
+                    if(!scanning){scanning=true;message="جستجوی منابع ${searchProtocol}..."
+                        job=scope.launch{try{
+                            val found=ProxyScanner.fetchProxies(searchProtocol);val keys=proxies.map{it.protocol+":"+it.address}.toSet()
+                            val added=found.filter{it.protocol+":"+it.address !in keys}
+                            proxies=(proxies+added).distinctBy{it.protocol+":"+it.address};scanned=proxies.count{it.status=="فعال"||it.status=="غیرفعال"}
+                            message="${found.size} پروکسی از منابع ${searchProtocol} پیدا شد؛ ${added.size} سرور جدید اضافه شد.";persist()
+                        }catch(_:CancellationException){message="جستجوی منابع متوقف شد."}catch(e:Exception){message="خطا: "+(e.message?:"نامشخص")}finally{scanning=false;job=null}}
+                    }
+                },enabled=!scanning,modifier=Modifier.fillMaxWidth()){Text(if(searchProtocol=="همه")"جستجوی همه منابع" else "جستجوی ${searchProtocol}")}
                 Row(horizontalArrangement=Arrangement.spacedBy(7.dp),modifier=Modifier.fillMaxWidth()){
                     OutlinedButton(onClick={showImport=true},enabled=!scanning,modifier=Modifier.weight(1f)){Text("ورود دستی / چسباندن")}
                     OutlinedButton(onClick={filePicker.launch(arrayOf("text/plain","text/*","application/octet-stream"))},enabled=!scanning,modifier=Modifier.weight(1f)){Text("انتخاب فایل TXT")}
