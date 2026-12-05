@@ -96,7 +96,7 @@ object ProxyScanner {
         try{
             val out=DataOutputStream(raw.getOutputStream());val input=DataInputStream(raw.getInputStream())
             out.writeByte(4);out.writeByte(1);out.writeShort(TARGET_PORT)
-            out.write(InetAddress.getByName(TARGET_HOST).address);out.writeByte(0);out.flush()
+            val ipv4=InetAddress.getAllByName(TARGET_HOST).firstOrNull{it is Inet4Address}?:run{raw.close();return false};out.write(ipv4.address);out.writeByte(0);out.flush()
             val response=ByteArray(8);input.readFully(response)
             if((response[1].toInt() and 255)!=90){raw.close();return false}
             return tlsTunnel(raw)
