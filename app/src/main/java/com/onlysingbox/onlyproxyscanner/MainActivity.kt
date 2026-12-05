@@ -73,7 +73,7 @@ fun ProxyScannerScreen(){
     val filePicker= rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
         if(uri!=null)try{text=context.contentResolver.openInputStream(uri)?.bufferedReader()?.use{it.readText()}.orEmpty();showImport=true}catch(e:Exception){message="خطا در خواندن فایل: "+(e.message?:"نامشخص")}
     }
-    val active=proxies.count{it.status=="فعال"};val finished=proxies.count{it.status=="فعال"||it.status=="غیرفعال"||it.status=="ناقص"}
+    val active=proxies.count{it.status=="فعال"};val finished=proxies.count{it.status=="فعال"||it.status=="غیرفعال"}
     val pending=proxies.count{it.status=="در انتظار"||it.status=="در صف آزمایش"}
     fun persist(){saveSaved(context,proxies,scanned)}
     fun runPending(list:List<ProxyItem> = proxies){
@@ -108,8 +108,8 @@ fun ProxyScannerScreen(){
                     persist()
                 })
                 val alive=proxies.count{it.source=="ورود دستی"&&it.status=="فعال"}
-                val incomplete=proxies.count{it.source=="ورود دستی"&&it.status=="ناقص"}
-                message="پایان بررسی دستی: $alive سالم، $incomplete ناقص، ${manual.size-alive-incomplete} غیرفعال."
+                val incomplete=0
+                message="پایان بررسی دستی: $alive سالم، ${manual.size-alive} غیرفعال."
                 persist()
             }catch(_:CancellationException){
                 message="بررسی دستی متوقف شد؛ نتایج ذخیره شدند."
@@ -210,7 +210,7 @@ fun ProxyScannerScreen(){
                             }
                         }
                     },enabled=!scanning,modifier=Modifier.weight(1f)){Text("جستجو اتومات",maxLines=1)}
-                    OutlinedButton(onClick={job?.cancel();message="درخواست توقف ارسال شد."},enabled=scanning,modifier=Modifier.weight(1f),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text("توقف")}
+                    OutlinedButton(onClick={ProxyScanner.cancelActiveTests();job?.cancel();message="اسکن متوقف شد."},enabled=scanning,modifier=Modifier.weight(1f),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text("توقف")}
                 }
                 OutlinedButton(onClick={showClearConfirm=true},enabled=!scanning&&proxies.isNotEmpty(),modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text("پاک کردن همه")}
                 Text("انتخاب نوع پروکسی برای جستجوی خودکار",style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold)
@@ -279,7 +279,7 @@ fun ProxyScannerScreen(){
                     verticalAlignment=Alignment.CenterVertically
                 ){
                     Text("وضعیت",style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.SemiBold)
-                    listOf("همه","فعال","ناقص","غیرفعال").forEach{k->
+                    listOf("همه","فعال","غیرفعال").forEach{k->
                         FilterChip(
                             selected=statusFilter==k,
                             onClick={statusFilter=k},
@@ -335,7 +335,7 @@ fun ProxyRow(item:ProxyItem,onCopy:()->Unit){Card(Modifier.fillMaxWidth(),shape=
     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
         Text(item.address,fontWeight=FontWeight.SemiBold)
         Text(item.protocol+" • "+item.status+" • "+item.source,style=MaterialTheme.typography.labelSmall)
-        Text("دانلود: "+(item.downloadMbps?.let{String.format(java.util.Locale.US,"%.2f Mbps",it)}?:"ناموفق")+"  |  آپلود: "+(item.uploadMbps?.let{String.format(java.util.Locale.US,"%.2f Mbps",it)}?:"ناموفق"),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Medium)
+        Text("پینگ: "+(item.latency?.let{"$it ms"}?:"ناموفق")+"  |  اینترنت بین‌المللی: "+if(item.status=="فعال")"متصل" else if(item.status=="غیرفعال")"قطع" else "بررسی‌نشده",style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Medium)
         if(!item.testError.isNullOrBlank())Text(item.testError,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.error,maxLines=2)
     }
     Column(horizontalAlignment=Alignment.End){Text(item.latency?.let{"$it ms"}?:"—",fontWeight=FontWeight.Bold);TextButton(onClick=onCopy){Text("کپی IP:PORT")}}
