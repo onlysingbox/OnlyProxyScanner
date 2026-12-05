@@ -61,8 +61,10 @@ fun ProxyScannerScreen(){
     var protocolFilter by remember{mutableStateOf("همه")}
     var statusFilter by remember{mutableStateOf("همه")}
     var sourceFilter by remember{mutableStateOf("همه")}
-    var searchProtocol by remember{mutableStateOf("همه")}
-        var showClearConfirm by remember{mutableStateOf(false)}
+    var searchProtocol by remember{mutableStateOf(context.getSharedPreferences(PREFS_NAME,Context.MODE_PRIVATE).getString("search_protocol","همه")?:"همه")}
+    var fetchOffset by remember{mutableIntStateOf(context.getSharedPreferences(PREFS_NAME,Context.MODE_PRIVATE).getInt("fetch_offset",0))}
+    var searchPhase by remember{mutableStateOf(context.getSharedPreferences(PREFS_NAME,Context.MODE_PRIVATE).getString("search_phase","FETCH")?:"FETCH")}
+    var showClearConfirm by remember{mutableStateOf(false)}
     var showImport by remember{mutableStateOf(false)}
     var text by remember{mutableStateOf("")}
     var fallback by remember{mutableStateOf("HTTP")}
@@ -116,64 +118,76 @@ fun ProxyScannerScreen(){
                         }
                     }
                 }
-                Row(horizontalArrangement=Arrangement.spacedBy(6.dp),modifier=Modifier.fillMaxWidth()){
-                    Button(onClick={runPending()},enabled=!scanning&&pending>0,modifier=Modifier.weight(1f)){Text("ادامه از محل توقف ($pending)",maxLines=1)}
-                    OutlinedButton(onClick={if(!scanning&&proxies.isNotEmpty()){val reset=proxies.map{it.copy(latency=null,status="در انتظار")};proxies=reset;scanned=0;persist();runPending(reset)}},enabled=!scanning&&proxies.isNotEmpty(),modifier=Modifier.weight(1f)){Text("شروع از اول",maxLines=1)}
-                }
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                    OutlinedButton(onClick={job?.cancel();message="درخواست توقف ارسال شد."},enabled=scanning,modifier=Modifier.weight(1f),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text("توقف عملیات")}
-                    OutlinedButton(onClick={showClearConfirm=true},enabled=!scanning&&proxies.isNotEmpty(),modifier=Modifier.weight(1f),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text("پاک کردن همه")}
+                    Button(onClick={
+                        if(!scanning){
+                            scanning=true
+                            message="جستجوی خودکار و بررسی اتصال..."
+                            job=scope.launch{
+                                try{
+                                    val prefs=context.getSharedPreferences(PREFS_NAME,Context.MODE_PRIVATE)
+                                    if(searchPhase=="FETCH"){
+                                        prefs.edit().putString("search_protocol",searchProtocol).apply()
+                                        ProxyScanner.fetchProxies(searchProtocol,fetchOffset){next,batch->
+                                            fetchOffset=next
+                                            val manual=proxies.filter{it.source=="ورود دستی"}
+                                            val additions=batch.distinctBy{it.protocol+":"+it.address}.map{it.copy(status="در صف آزمایش",latency=null,source="منابع عمومی")}
+                                            proxies=(manual+proxies.filter{it.source=="منابع عمومی"&&it.status=="فعال"}+additions).distinctBy{it.protocol+":"+it.address}
+                                            prefs.edit().putInt("fetch_offset",next).putString("search_phase","FETCH").apply()
+                                            message="دریافت منابع: $next از ${ProxyScanner.sourceCount(searchProtocol)}"
+                                            persist()
+                                        }
+                                        fetchOffset=0
+                                        searchPhase="TEST"
+                                        prefs.edit().putInt("fetch_offset",0).putString("search_phase","TEST").apply()
+                                    }
+                                    val queue=proxies.filter{it.source=="منابع عمومی"&&(it.status=="در صف آزمایش"||it.status=="در انتظار")}
+                                    if(queue.isEmpty()){
+                                        searchPhase="FETCH"
+                                        prefs.edit().putString("search_phase","FETCH").putInt("fetch_offset",0).apply()
+                                        message="جستجو تمام شد؛ پروکسی قابل آزمایشی پیدا نشد."
+                                    }else{
+                                        searchPhase="TEST"
+                                        prefs.edit().putString("search_phase","TEST").apply()
+                                        ProxyScanner.testAll(queue,{done,total->
+                                            message="آزمایش اتصال اینترنت: $done از $total"
+                                            persist()
+                                        },{result->
+                                            proxies=if(result.status=="فعال"){
+                                                (proxies.filterNot{it.protocol==result.protocol&&it.address==result.address}+result)
+                                            }else{
+                                                proxies.filterNot{it.protocol==result.protocol&&it.address==result.address}
+                                            }
+                                            scanned=proxies.count{it.status=="فعال"||it.status=="غیرفعال"}
+                                            persist()
+                                        })
+                                        val alive=proxies.count{it.source=="منابع عمومی"&&it.status=="فعال"}
+                                        searchPhase="FETCH"
+                                        fetchOffset=0
+                                        prefs.edit().putString("search_phase","FETCH").putInt("fetch_offset",0).apply()
+                                        message="پایان بررسی: $alive پروکسی عمومی قابل اتصال باقی ماند."
+                                        persist()
+                                    }
+                                }catch(_:CancellationException){
+                                    message="متوقف شد؛ نتایج و محل ادامه ذخیره شدند."
+                                    persist()
+                                }catch(e:Exception){
+                                    message="خطا: "+(e.message?:"نامشخص")
+                                    persist()
+                                }finally{scanning=false;job=null}
+                            }
+                        }
+                    },enabled=!scanning,modifier=Modifier.weight(1f)){Text("جستجو اتومات",maxLines=1)}
+                    OutlinedButton(onClick={job?.cancel();message="درخواست توقف ارسال شد."},enabled=scanning,modifier=Modifier.weight(1f),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text("توقف")}
                 }
+                OutlinedButton(onClick={showClearConfirm=true},enabled=!scanning&&proxies.isNotEmpty(),modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text("پاک کردن همه")}
                 Text("جستجوی پروکسی‌های قابل اتصال",style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold)
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(3.dp),verticalAlignment=Alignment.CenterVertically){
                     listOf("همه","HTTP","HTTPS","SOCKS4","SOCKS5").forEach{k->
-                        FilterChip(selected=searchProtocol==k,onClick={searchProtocol=k},label={Text(k,style=MaterialTheme.typography.labelSmall)},modifier=Modifier.weight(1f),border=null)
+                        FilterChip(selected=searchProtocol==k,onClick={if(!scanning&&fetchOffset==0&&proxies.none{it.source=="منابع عمومی"&&(it.status=="در صف آزمایش"||it.status=="در انتظار")}){searchProtocol=k}},label={Text(k,style=MaterialTheme.typography.labelSmall)},modifier=Modifier.weight(1f),border=null)
                     }
                 }
-                OutlinedButton(onClick={
-                    if(!scanning){
-                        scanning=true
-                        message="دریافت فهرست پروکسی‌ها..."
-                        job=scope.launch{
-                            try{
-                                val found=ProxyScanner.fetchProxies(searchProtocol)
-                                val manual=proxies.filter{it.source=="ورود دستی"}
-                                val candidates=found.distinctBy{it.protocol+":"+it.address}.map{it.copy(status="در صف آزمایش",latency=null)}
-                                proxies=(manual+candidates).distinctBy{it.protocol+":"+it.address}
-                                scanned=0
-                                persist()
-                                if(candidates.isEmpty()){
-                                    message="از منابع انتخاب‌شده پروکسی‌ای دریافت نشد."
-                                }else{
-                                    message="آزمایش واقعی اینترنت برای ${candidates.size} پروکسی..."
-                                    val checked=ProxyScanner.testAll(candidates,{done,total->
-                                        scanned=done
-                                        message="آزمایش اتصال واقعی: $done از $total"
-                                        persist()
-                                    },{result->
-                                        proxies=(proxies.filterNot{it.protocol==result.protocol&&it.address==result.address}+result)
-                                        persist()
-                                    })
-                                    val working=checked.filter{it.status=="فعال"}
-                                    proxies=(manual+working).distinctBy{it.protocol+":"+it.address}
-                                    scanned=checked.size
-                                    message="پایان جستجو: ${working.size} پروکسی واقعاً به اینترنت وصل شد؛ موارد ناموفق حذف شدند."
-                                    persist()
-                                }
-                            }catch(_:CancellationException){
-                                proxies=proxies.filter{it.source=="ورود دستی"||it.status=="فعال"}
-                                message="جستجو متوقف شد؛ فقط پروکسی‌های دستی و تأییدشده باقی ماندند."
-                                persist()
-                            }catch(e:Exception){
-                                proxies=proxies.filter{it.source=="ورود دستی"||it.status=="فعال"}
-                                message="خطا در جستجو: "+(e.message?:"نامشخص")
-                                persist()
-                            }finally{scanning=false;job=null}
-                        }
-                    }
-                },enabled=!scanning,modifier=Modifier.fillMaxWidth()){
-                    Text(if(scanning)"در حال بررسی..." else "جستجو و نگهداری فقط پروکسی‌های وصل")
-                }
+
                 Text("افزودن پروکسی",style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold)
                 Row(horizontalArrangement=Arrangement.spacedBy(7.dp),modifier=Modifier.fillMaxWidth()){
                     OutlinedButton(onClick={clipboard.getText()?.text?.let{text=it;showImport=true}?:run{message="متن کلیپ‌بورد خالی است."}},enabled=!scanning,modifier=Modifier.weight(1f)){Text("چسباندن دستی")}
