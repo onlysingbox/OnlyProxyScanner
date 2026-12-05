@@ -92,6 +92,34 @@ fun ProxyScannerScreen(){
             finally{scanning=false;job=null}
         }
     }
+    fun runManualTests(){
+        if(scanning)return
+        val manual=proxies.filter{it.source=="ورود دستی"}
+        if(manual.isEmpty()){message="ابتدا پروکسی‌ها را دستی وارد کنید.";return}
+        scanning=true
+        message="آزمایش ${manual.size} پروکسی دستی..."
+        job=scope.launch{
+            try{
+                ProxyScanner.testAll(manual,{done,total->
+                    message="بررسی پروکسی‌های دستی: $done از $total"
+                },{result->
+                    proxies=proxies.map{if(it.protocol==result.protocol&&it.address==result.address)result.copy(source="ورود دستی") else it}
+                    scanned=proxies.count{it.status=="فعال"||it.status=="غیرفعال"||it.status=="ناقص"}
+                    persist()
+                })
+                val alive=proxies.count{it.source=="ورود دستی"&&it.status=="فعال"}
+                val incomplete=proxies.count{it.source=="ورود دستی"&&it.status=="ناقص"}
+                message="پایان بررسی دستی: $alive سالم، $incomplete ناقص، ${manual.size-alive-incomplete} غیرفعال."
+                persist()
+            }catch(_:CancellationException){
+                message="بررسی دستی متوقف شد؛ نتایج ذخیره شدند."
+                persist()
+            }catch(e:Exception){
+                message="خطا در بررسی دستی: "+(e.message?:"نامشخص")
+                persist()
+            }finally{scanning=false;job=null}
+        }
+    }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl){
         Surface(Modifier.fillMaxSize()){
             Column(Modifier.fillMaxSize().padding(horizontal=12.dp, vertical=8.dp), verticalArrangement=Arrangement.spacedBy(5.dp)){
@@ -217,6 +245,12 @@ fun ProxyScannerScreen(){
                     OutlinedButton(onClick={clipboard.getText()?.text?.let{text=it;showImport=true}?:run{message="متن کلیپ‌بورد خالی است."}},enabled=!scanning,modifier=Modifier.weight(1f)){Text("چسباندن دستی")}
                     OutlinedButton(onClick={filePicker.launch(arrayOf("text/plain","text/*","application/octet-stream"))},enabled=!scanning,modifier=Modifier.weight(1f)){Text("فایل متنی (TXT)")}
                 }
+                OutlinedButton(
+                    onClick={runManualTests},
+                    enabled=!scanning&&proxies.any{it.source=="ورود دستی"},
+                    modifier=Modifier.fillMaxWidth()
+                ){Text("بررسی پروکسی‌های دستی (${proxies.count{it.source=="ورود دستی"}})")}
+
                 }
                 Column(Modifier.weight(1f).fillMaxWidth().heightIn(min=screenHeight*0.5f), verticalArrangement=Arrangement.spacedBy(3.dp)){
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
