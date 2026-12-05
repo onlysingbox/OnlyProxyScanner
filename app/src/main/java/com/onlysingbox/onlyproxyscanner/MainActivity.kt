@@ -160,7 +160,7 @@ fun ProxyScannerScreen(){
                                             fetchOffset=next
                                             val manual=proxies.filter{it.source=="ورود دستی"}
                                             val additions=batch.distinctBy{it.protocol+":"+it.address}.map{it.copy(status="در صف آزمایش",latency=null,source="منابع عمومی")}
-                                            proxies=(manual+proxies.filter{it.source=="منابع عمومی"&&it.status=="فعال"}+additions).distinctBy{it.protocol+":"+it.address}
+                                            proxies=(manual+proxies.filter{it.source=="منابع عمومی"&&(it.status=="فعال"||it.status=="تلگرام قطع")}+additions).distinctBy{it.protocol+":"+it.address}
                                             prefs.edit().putInt("fetch_offset",next).putString("search_phase","FETCH").apply()
                                             message="دریافت منابع: $next از ${ProxyScanner.sourceCount(searchProtocol)}"
                                             persist()
