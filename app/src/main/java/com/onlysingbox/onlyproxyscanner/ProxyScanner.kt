@@ -122,7 +122,7 @@ object ProxyScanner {
         }
         result.toList()
     }
-    private val internetTargets=listOf("www.cloudflare.com","www.google.com","example.com")
+    private val internetTargets=listOf("www.cloudflare.com","example.com","www.google.com")
     private fun test(p:ProxyItem):Long?{
         for(target in internetTargets){
             val start=System.nanoTime()
@@ -141,19 +141,42 @@ object ProxyScanner {
     }
     private const val TARGET_PORT=443
     private fun socket(host:String,port:Int)=Socket().apply{connect(InetSocketAddress(host,port),4500);soTimeout=6500}
+    private fun readHttpLine(input:InputStream):String{
+        val bytes=ByteArrayOutputStream()
+        while(bytes.size()<8192){
+            val b=input.read()
+            if(b<0||b==10)break
+            if(b!=13)bytes.write(b)
+        }
+        return bytes.toString("US-ASCII")
+    }
     private fun tlsTunnel(raw:Socket,target:String):Boolean{
+        var tls:SSLSocket?=null
         return try{
-            val tls=(SSLSocketFactory.getDefault() as SSLSocketFactory)
+            tls=(SSLSocketFactory.getDefault() as SSLSocketFactory)
                 .createSocket(raw,target,TARGET_PORT,true) as SSLSocket
             tls.soTimeout=6500
             tls.startHandshake()
-            val request="GET / HTTP/1.1\r\nHost: $target\r\nUser-Agent: OnlyProxyScanner/1.0\r\nConnection: close\r\n\r\n"
+            val path=if(target=="www.cloudflare.com")"/cdn-cgi/trace" else "/"
+            val request="GET $path HTTP/1.1\r\nHost: $target\r\nUser-Agent: OnlyProxyScanner/1.0\r\nAccept: */*\r\nConnection: close\r\n\r\n"
             tls.getOutputStream().write(request.toByteArray(Charsets.US_ASCII))
             tls.getOutputStream().flush()
-            val response=BufferedReader(InputStreamReader(tls.getInputStream(),Charsets.US_ASCII)).readLine()
-            tls.close()
-            response?.matches(Regex("HTTP/1\\.[01] [1-5][0-9]{2}.*"))==true
-        }catch(e:Exception){try{raw.close()}catch(_:Exception){};false}
+            val input=BufferedInputStream(tls.getInputStream())
+            val status=readHttpLine(input)
+            val match=Regex("HTTP/1\\.[01] ([0-9]{3})(?: .*)?").matchEntire(status)?:return false
+            val code=match.groupValues[1].toIntOrNull()?:return false
+            if(code !in 200..399)return false
+            var contentLength=-1L
+            while(true){
+                val line=readHttpLine(input)
+                if(line.isEmpty())break
+                if(line.length>8192)return false
+                if(line.startsWith("Content-Length:",true))contentLength=line.substringAfter(":").trim().toLongOrNull()?:-1L
+            }
+            val hasBody=if(contentLength==0L)false else input.read()!=-1
+            hasBody || code==204
+        }catch(_:Exception){false}
+        finally{try{tls?.close()}catch(_:Exception){};try{raw.close()}catch(_:Exception){}}
     }
     private fun http(host:String,port:Int,proxyTls:Boolean,target:String):Boolean{
         val raw=socket(host,port)
