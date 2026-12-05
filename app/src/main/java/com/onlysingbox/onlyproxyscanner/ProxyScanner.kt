@@ -53,7 +53,7 @@ object ProxyScanner {
     suspend fun fetchProxies(protocol:String="همه",startIndex:Int=0,onBatch:(Int,List<ProxyItem>)->Unit={_,_->}):List<ProxyItem> = withContext(Dispatchers.IO){
         val selected=sources.filter{protocol=="همه"||it.protocol==protocol}
         val out=linkedMapOf<String,ProxyItem>()
-        selected.drop(startIndex.coerceIn(0,selected.size)).chunked(8).forEachIndexed{batchIndex,batch->
+        selected.drop(startIndex.coerceIn(0,selected.size)).chunked(12).forEachIndexed{batchIndex,batch->
             currentCoroutineContext().ensureActive()
             val results=batch.map{src->async(Dispatchers.IO){
                 val sourceContext=currentCoroutineContext()
@@ -61,10 +61,10 @@ object ProxyScanner {
                 var conn:HttpURLConnection?=null
                 try{
                     conn=URL(src.url).openConnection() as HttpURLConnection
-                    conn.connectTimeout=7000;conn.readTimeout=7000
+                    conn.connectTimeout=4500;conn.readTimeout=4500
                     conn.setRequestProperty("User-Agent","OnlyProxyScanner/1.0")
                     BufferedReader(InputStreamReader(conn.inputStream,Charsets.UTF_8)).useLines{lines->
-                        lines.take(300).forEach{line->
+                        lines.take(180).forEach{line->
                             sourceContext.ensureActive()
                             val item=parseProxyText(line,src.protocol).firstOrNull()
                             if(item!=null){
@@ -108,23 +108,19 @@ object ProxyScanner {
         return out.values.toList()
     }
     data class TestResult(val latencyMs:Long?,val downloadMbps:Double?,val uploadMbps:Double?,val error:String?=null,val internationalPassed:Int=0)
-    private data class HttpResult(val status:Int,val headers:Map<String,String>,val bodyBytes:Long)
 
     suspend fun testAll(items:List<ProxyItem>,onProgress:(Int,Int)->Unit,onResult:(ProxyItem)->Unit):List<ProxyItem> = withContext(Dispatchers.IO){
         val result=java.util.Collections.synchronizedList(mutableListOf<ProxyItem>())
         var done=0
         coroutineScope {
-            items.chunked(8).forEach { batch ->
+            items.chunked(16).forEach { batch ->
                 currentCoroutineContext().ensureActive()
                 batch.map { item -> async(Dispatchers.IO) {
-                    val checked=runCatching { test(item) }.getOrElse { TestResult(null,null,null,it.message ?: "خطای اتصال") }
+                    val checked = try { test(item) } catch (e: CancellationException) { throw e }
+                        catch (e: Exception) { TestResult(null,null,null,e.message ?: "خطای اتصال") }
                     currentCoroutineContext().ensureActive()
-                    val status=when {
-                        checked.latencyMs==null -> "غیرفعال"
-                        checked.downloadMbps!=null && checked.uploadMbps!=null && checked.internationalPassed>=2 -> "فعال"
-                        else -> "ناقص"
-                    }
-                    val updated=item.copy(latency=checked.latencyMs,downloadMbps=checked.downloadMbps,uploadMbps=checked.uploadMbps,testError=checked.error,status=status)
+                    val status=if(checked.latencyMs!=null && checked.internationalPassed>=1) "فعال" else "غیرفعال"
+                    val updated=item.copy(latency=checked.latencyMs,downloadMbps=null,uploadMbps=null,testError=checked.error,status=status)
                     result.add(updated)
                     val n=synchronized(result){++done}
                     withContext(Dispatchers.Main){onResult(updated);onProgress(n,items.size)}
@@ -134,109 +130,38 @@ object ProxyScanner {
         result.toList()
     }
 
-    private const val TEST_HOST="httpbin.org"
-    private const val TEST_PORT=443
-    private const val DOWNLOAD_BYTES=262144
-    private const val UPLOAD_BYTES=131072
-    private const val CONNECT_TIMEOUT=7000
-    private const val READ_TIMEOUT=15000
+    // Fast practical check: proxy tunnel + TLS + a real response from an international site.
+    private const val CONNECT_TIMEOUT=2500
+    private const val READ_TIMEOUT=3000
 
     private fun test(p:ProxyItem):TestResult {
-        var latency:Long?=null
-        var download:Double?=null
-        var upload:Double?=null
-        val errors=mutableListOf<String>()
-
-        try {
-            val started=System.nanoTime()
-            val tunnel=openTlsTunnel(p,TEST_HOST)
-            try {
-                tunnel.soTimeout=READ_TIMEOUT
-                val out=tunnel.getOutputStream()
-                val input=BufferedInputStream(tunnel.getInputStream())
-                val request="GET /bytes/$DOWNLOAD_BYTES HTTP/1.1\r\nHost: $TEST_HOST\r\nUser-Agent: OnlyProxyScanner/1.1\r\nAccept: application/octet-stream\r\nConnection: close\r\n\r\n"
-                out.write(request.toByteArray(Charsets.US_ASCII));out.flush()
-                val statusLine=readHttpLine(input)
-                latency=((System.nanoTime()-started)/1_000_000).coerceAtLeast(1)
-                val status=parseStatus(statusLine)
-                val headers=readHeaders(input)
-                if(status!=200)throw IOException("دانلود: HTTP $status")
-                val expected=headers["content-length"]?.toLongOrNull()
-                val transferStart=System.nanoTime()
-                var received=0L
-                val buffer=ByteArray(8192)
-                while(true){
-                    val n=input.read(buffer)
-                    if(n<0)break
-                    received+=n
-                    if(received>DOWNLOAD_BYTES+65536L)break
-                }
-                val elapsed=((System.nanoTime()-transferStart)/1_000_000_000.0).coerceAtLeast(0.001)
-                val actual=expected ?: received
-                if(actual<DOWNLOAD_BYTES || received<DOWNLOAD_BYTES)throw IOException("دریافت ناقص: $received بایت")
-                download=(actual*8.0/elapsed)/1_000_000.0
-                if(download!!<=0.0)throw IOException("سرعت دانلود قابل محاسبه نیست")
-            } finally { try{tunnel.close()}catch(_:Exception){} }
-        } catch(e:Exception) {
-            errors.add(e.message ?: "تست دانلود ناموفق")
-        }
-
-        try {
-            val uploadTunnel=openTlsTunnel(p,TEST_HOST)
-            try {
-                uploadTunnel.soTimeout=READ_TIMEOUT
-                val out=uploadTunnel.getOutputStream()
-                val input=BufferedInputStream(uploadTunnel.getInputStream())
-                val body=ByteArray(UPLOAD_BYTES)
-                java.security.SecureRandom().nextBytes(body)
-                val request="POST /post HTTP/1.1\r\nHost: $TEST_HOST\r\nUser-Agent: OnlyProxyScanner/1.1\r\nContent-Type: application/octet-stream\r\nContent-Length: $UPLOAD_BYTES\r\nConnection: close\r\n\r\n"
-                val uploadStarted=System.nanoTime()
-                out.write(request.toByteArray(Charsets.US_ASCII));out.write(body);out.flush()
-                val status=parseStatus(readHttpLine(input))
-                if(status !in 200..299)throw IOException("آپلود: HTTP $status")
-                readHeaders(input)
-                val elapsed=((System.nanoTime()-uploadStarted)/1_000_000_000.0).coerceAtLeast(0.001)
-                upload=(UPLOAD_BYTES*8.0/elapsed)/1_000_000.0
-                if(upload!!<=0.0)throw IOException("سرعت آپلود قابل محاسبه نیست")
-            } finally { try{uploadTunnel.close()}catch(_:Exception){} }
-        } catch(e:Exception) {
-            errors.add(e.message ?: "تست آپلود ناموفق")
-        }
-
-        // A speed-test endpoint alone does not prove wider international reachability.
         val targets=listOf(
             "www.google.com" to "/generate_204",
-            "www.cloudflare.com" to "/cdn-cgi/trace",
-            "github.com" to "/robots.txt",
-            "www.wikipedia.org" to "/robots.txt"
+            "www.cloudflare.com" to "/cdn-cgi/trace"
         )
-        val reachable=mutableListOf<String>()
-        targets.forEach { (host,path) ->
+        val errors=mutableListOf<String>()
+        for ((host,path) in targets) {
+            val started=System.nanoTime()
             try {
-                if(checkHttpsTarget(p,host,path)) reachable.add(host)
+                val tunnel=openTlsTunnel(p,host)
+                try {
+                    tunnel.soTimeout=READ_TIMEOUT
+                    val out=tunnel.getOutputStream()
+                    val input=BufferedInputStream(tunnel.getInputStream())
+                    val request="GET $path HTTP/1.1\\r\\nHost: $host\\r\\nUser-Agent: OnlyProxyScanner/1.3\\r\\nAccept: */*\\r\\nConnection: close\\r\\n\\r\\n"
+                    out.write(request.toByteArray(Charsets.US_ASCII))
+                    out.flush()
+                    val status=parseStatus(readHttpLine(input))
+                    readHeaders(input)
+                    val latency=((System.nanoTime()-started)/1_000_000).coerceAtLeast(1)
+                    if(status in 200..399) return TestResult(latency,null,null,"اتصال بین‌المللی برقرار شد: $host (HTTP $status)",1)
+                    errors.add("$host پاسخ HTTP $status")
+                } finally { try{tunnel.close()}catch(_:Exception){} }
             } catch(e:Exception) {
                 errors.add("$host: ${e.message ?: "عدم دسترسی"}")
             }
         }
-        errors.add("دسترسی بین‌المللی: ${reachable.size}/${targets.size} مقصد (${reachable.joinToString(", ").ifBlank { "هیچ‌کدام" }})")
-        return TestResult(latency,download,upload,errors.joinToString(" | "),reachable.size)
-    }
-
-    private fun checkHttpsTarget(p:ProxyItem,host:String,path:String):Boolean {
-        val tunnel=openTlsTunnel(p,host)
-        try {
-            tunnel.soTimeout=READ_TIMEOUT
-            val out=tunnel.getOutputStream()
-            val input=BufferedInputStream(tunnel.getInputStream())
-            val request="GET $path HTTP/1.1\r\nHost: $host\r\nUser-Agent: OnlyProxyScanner/1.2\r\nAccept: */*\r\nConnection: close\r\n\r\n"
-            out.write(request.toByteArray(Charsets.US_ASCII))
-            out.flush()
-            val status=parseStatus(readHttpLine(input))
-            readHeaders(input)
-            return status in 200..399
-        } finally {
-            try { tunnel.close() } catch(_:Exception) {}
-        }
+        return TestResult(null,null,null,errors.joinToString(" | "),0)
     }
 
     private fun parseStatus(line:String):Int =
