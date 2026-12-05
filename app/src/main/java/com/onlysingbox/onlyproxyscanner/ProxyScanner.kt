@@ -120,7 +120,7 @@ object ProxyScanner {
                     val checked = try { test(item) } catch (e: CancellationException) { throw e }
                         catch (e: Exception) { TestResult(null,null,null,e.message ?: "خطای اتصال") }
                     currentCoroutineContext().ensureActive()
-                    val status=when(checked.internationalPassed){2->"فعال";1->"تلگرام قطع";else->"غیرفعال"}
+                    val status=when(checked.internationalPassed){2->"سایت تلگرام پاسخ داد";1->"سایت تلگرام ناموفق";else->"غیرفعال"}
                     val updated=item.copy(latency=checked.latencyMs,downloadMbps=null,uploadMbps=null,testError=checked.error,status=status)
                     result.add(updated)
                     val n=synchronized(result){++done}
