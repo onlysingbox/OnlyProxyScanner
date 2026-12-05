@@ -9,19 +9,48 @@ import javax.net.ssl.SSLSocketFactory
 private data class ProxySource(val url:String,val protocol:String)
 object ProxyScanner {
     private val sources=listOf(
+        // HTTP
         ProxySource("https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/http.txt","HTTP"),
         ProxySource("https://raw.githubusercontent.com/jetkai/proxy-list/main/online-proxies/txt/proxies-http.txt","HTTP"),
         ProxySource("https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/http/data.txt","HTTP"),
         ProxySource("https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/http.txt","HTTP"),
+        ProxySource("https://raw.githubusercontent.com/MADEVAL/free-proxy-list/main/http.txt","HTTP"),
+        ProxySource("https://raw.githubusercontent.com/proxio-io/proxy-list/main/http.txt","HTTP"),
+        ProxySource("https://cdn.jsdelivr.net/gh/proxyscrape/free-proxy-list@main/proxies/protocols/http/data.txt","HTTP"),
+        ProxySource("https://raw.githubusercontent.com/Dahono-com/free-proxy-list/main/proxies/http.txt","HTTP"),
+        ProxySource("https://raw.githubusercontent.com/FusionProxies/free-proxy-list/main/proxies/http.txt","HTTP"),
+        ProxySource("https://raw.githubusercontent.com/maximilianfeix/free-proxy-list/main/http.txt","HTTP"),
+
+        // HTTPS-capable HTTP CONNECT proxies
         ProxySource("https://raw.githubusercontent.com/jetkai/proxy-list/main/online-proxies/txt/proxies-https.txt","HTTPS"),
         ProxySource("https://raw.githubusercontent.com/roosterkid/openproxylist/main/HTTPS_RAW.txt","HTTPS"),
         ProxySource("https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/https/data.txt","HTTPS"),
+        ProxySource("https://raw.githubusercontent.com/MADEVAL/free-proxy-list/main/https.txt","HTTPS"),
+        ProxySource("https://raw.githubusercontent.com/proxio-io/proxy-list/main/https.txt","HTTPS"),
+        ProxySource("https://cdn.jsdelivr.net/gh/proxyscrape/free-proxy-list@main/proxies/protocols/https/data.txt","HTTPS"),
+        ProxySource("https://raw.githubusercontent.com/Dahono-com/free-proxy-list/main/proxies/https.txt","HTTPS"),
+
+        // SOCKS4
         ProxySource("https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/socks4/data.txt","SOCKS4"),
-        ProxySource("https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/socks5/data.txt","SOCKS5"),
         ProxySource("https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/socks4.txt","SOCKS4"),
-        ProxySource("https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/socks5.txt","SOCKS5"),
         ProxySource("https://raw.githubusercontent.com/jetkai/proxy-list/main/online-proxies/txt/proxies-socks4.txt","SOCKS4"),
-        ProxySource("https://raw.githubusercontent.com/jetkai/proxy-list/main/online-proxies/txt/proxies-socks5.txt","SOCKS5")
+        ProxySource("https://raw.githubusercontent.com/MADEVAL/free-proxy-list/main/socks4.txt","SOCKS4"),
+        ProxySource("https://raw.githubusercontent.com/proxio-io/proxy-list/main/socks4.txt","SOCKS4"),
+        ProxySource("https://cdn.jsdelivr.net/gh/proxyscrape/free-proxy-list@main/proxies/protocols/socks4/data.txt","SOCKS4"),
+        ProxySource("https://raw.githubusercontent.com/Dahono-com/free-proxy-list/main/proxies/socks4.txt","SOCKS4"),
+        ProxySource("https://raw.githubusercontent.com/FusionProxies/free-proxy-list/main/proxies/socks4.txt","SOCKS4"),
+        ProxySource("https://raw.githubusercontent.com/maximilianfeix/free-proxy-list/main/socks4.txt","SOCKS4"),
+
+        // SOCKS5
+        ProxySource("https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/socks5/data.txt","SOCKS5"),
+        ProxySource("https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/socks5.txt","SOCKS5"),
+        ProxySource("https://raw.githubusercontent.com/jetkai/proxy-list/main/online-proxies/txt/proxies-socks5.txt","SOCKS5"),
+        ProxySource("https://raw.githubusercontent.com/MADEVAL/free-proxy-list/main/socks5.txt","SOCKS5"),
+        ProxySource("https://raw.githubusercontent.com/proxio-io/proxy-list/main/socks5.txt","SOCKS5"),
+        ProxySource("https://cdn.jsdelivr.net/gh/proxyscrape/free-proxy-list@main/proxies/protocols/socks5/data.txt","SOCKS5"),
+        ProxySource("https://raw.githubusercontent.com/Dahono-com/free-proxy-list/main/proxies/socks5.txt","SOCKS5"),
+        ProxySource("https://raw.githubusercontent.com/FusionProxies/free-proxy-list/main/proxies/socks5.txt","SOCKS5"),
+        ProxySource("https://raw.githubusercontent.com/maximilianfeix/free-proxy-list/main/socks5.txt","SOCKS5")
     )
     fun parseProxyText(text:String,fallbackProtocol:String):List<ProxyItem>{
         val out=linkedMapOf<String,ProxyItem>()
@@ -47,26 +76,41 @@ object ProxyScanner {
         }
         return out.values.toList()
     }
-    suspend fun fetchProxies():List<ProxyItem> = withContext(Dispatchers.IO){
-        val ctx=currentCoroutineContext();val out=linkedMapOf<String,ProxyItem>()
-        sources.forEach { src ->
-            ctx.ensureActive();var conn:HttpURLConnection?=null
-            try{
-                conn=URL(src.url).openConnection() as HttpURLConnection
-                conn.connectTimeout=7000;conn.readTimeout=5000;conn.setRequestProperty("User-Agent","OnlyProxyScanner/1.2")
-                BufferedReader(InputStreamReader(conn.inputStream)).useLines { lines ->
-                    lines.forEach { line ->
-                        ctx.ensureActive()
-                        val parsed=parseProxyText(line,src.protocol).firstOrNull()
-                        if(parsed!=null){
-                            val item=parsed.copy(protocol=src.protocol,source="منابع عمومی")
-                            out["${item.protocol}:${item.host}:${item.port}"]=item
+    fun sourceCount(protocol:String="همه"):Int = sources.count{protocol=="همه"||it.protocol==protocol}
+
+    suspend fun fetchProxies(protocol:String="همه"):List<ProxyItem> = withContext(Dispatchers.IO){
+        val selected=sources.filter{protocol=="همه"||it.protocol==protocol}
+        val out=linkedMapOf<String,ProxyItem>()
+        selected.chunked(8).forEach { batch ->
+            currentCoroutineContext().ensureActive()
+            val results=batch.map { src ->
+                async(Dispatchers.IO) {
+                    val sourceItems=linkedMapOf<String,ProxyItem>()
+                    var conn:HttpURLConnection?=null
+                    try{
+                        conn=URL(src.url).openConnection() as HttpURLConnection
+                        conn.connectTimeout=7000
+                        conn.readTimeout=7000
+                        conn.setRequestProperty("User-Agent","OnlyProxyScanner/1.3")
+                        BufferedReader(InputStreamReader(conn.inputStream,Charsets.UTF_8)).useLines { lines ->
+                            lines.take(250).forEach { line ->
+                                currentCoroutineContext().ensureActive()
+                                val parsed=parseProxyText(line,src.protocol).firstOrNull()
+                                if(parsed!=null){
+                                    val item=parsed.copy(protocol=src.protocol,source="منابع عمومی")
+                                    sourceItems["${item.protocol}:${item.host}:${item.port}"]=item
+                                }
+                            }
                         }
-                    }
+                    }catch(e:CancellationException){throw e}catch(_:Exception){}finally{conn?.disconnect()}
+                    sourceItems.values.toList()
                 }
-            }catch(e:CancellationException){throw e}catch(_:Exception){}finally{conn?.disconnect()}
+            }.awaitAll()
+            results.flatten().forEach { item ->
+                out["${item.protocol}:${item.host}:${item.port}"]=item
+            }
         }
-        out.values.take(1200)
+        out.values.groupBy{it.protocol}.values.flatMap{it.take(1500)}
     }
     suspend fun testAll(items:List<ProxyItem>,onProgress:(Int,Int)->Unit,onResult:(ProxyItem)->Unit):List<ProxyItem> = withContext(Dispatchers.IO){
         val result=java.util.Collections.synchronizedList(mutableListOf<ProxyItem>());var done=0
@@ -87,7 +131,7 @@ object ProxyScanner {
         val start=System.nanoTime()
         return try{
             val ok=when(p.protocol){
-                "HTTP","HTTPS"->http(p.host,p.port,p.protocol=="HTTPS")
+                "HTTP","HTTPS"->http(p.host,p.port,false)
                 "SOCKS4"->socks4(p.host,p.port)
                 "SOCKS5"->socks5(p.host,p.port)
                 else->false
