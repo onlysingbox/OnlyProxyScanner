@@ -163,7 +163,7 @@ object ProxyScanner {
                     tunnel.soTimeout=READ_TIMEOUT
                     val out=tunnel.getOutputStream()
                     val input=BufferedInputStream(tunnel.getInputStream())
-                    val request="GET $path HTTP/1.1\\r\\nHost: $host\\r\\nUser-Agent: OnlyProxyScanner/2.0\\r\\nAccept: */*\\r\\nConnection: close\\r\\n\\r\\n"
+                    val request="GET $path HTTP/1.1\r\nHost: $host\r\nUser-Agent: OnlyProxyScanner/2.0\r\nAccept: */*\r\nConnection: close\r\n\r\n"
                     out.write(request.toByteArray(Charsets.US_ASCII))
                     out.flush()
                     val status=parseStatus(readHttpLine(input))
