@@ -96,8 +96,24 @@ fun ProxyScannerScreen(){
                     Text("Android ${Build.VERSION.RELEASE}",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(3.dp)){
-                Text("کل: ${proxies.size}  •  فعال: $active  •  بررسی‌شده: $finished",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(2.dp))
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                    listOf("کل" to proxies.size, "فعال" to active, "بررسی‌شده" to finished).forEach { (label, value) ->
+                        Surface(
+                            modifier=Modifier.weight(1f),
+                            shape=RoundedCornerShape(8.dp),
+                            color=MaterialTheme.colorScheme.surfaceVariant
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal=7.dp, vertical=4.dp),
+                                horizontalArrangement=Arrangement.SpaceBetween,
+                                verticalAlignment=Alignment.CenterVertically
+                            ) {
+                                Text(label,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1)
+                                Text(value.toString(),style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
                 Row(horizontalArrangement=Arrangement.spacedBy(6.dp),modifier=Modifier.fillMaxWidth()){
                     Button(onClick={runPending()},enabled=!scanning&&pending>0,modifier=Modifier.weight(1f)){Text("ادامه از محل توقف ($pending)",maxLines=1)}
                     OutlinedButton(onClick={if(!scanning&&proxies.isNotEmpty()){val reset=proxies.map{it.copy(latency=null,status="در انتظار")};proxies=reset;scanned=0;persist();runPending(reset)}},enabled=!scanning&&proxies.isNotEmpty(),modifier=Modifier.weight(1f)){Text("شروع از اول",maxLines=1)}
@@ -117,7 +133,7 @@ fun ProxyScannerScreen(){
                             val found=ProxyScanner.fetchProxies(searchProtocol);val keys=proxies.map{it.protocol+":"+it.address}.toSet()
                             val added=found.filter{it.protocol+":"+it.address !in keys}
                             proxies=(proxies+added).distinctBy{it.protocol+":"+it.address};scanned=proxies.count{it.status=="فعال"||it.status=="غیرفعال"}
-                            val counts=found.groupingBy{it.protocol}.eachCount();message="یافت شد: HTTP ${counts["HTTP"]?:0}، HTTPS ${counts["HTTPS"]?:0}، SOCKS4 ${counts["SOCKS4"]?:0}، SOCKS5 ${counts["SOCKS5"]?:0}؛ مجموع ${found.size}، جدید ${added.size}.";persist()
+                            message="جستجوی منابع تمام شد.";persist()
                         }catch(_:CancellationException){message="جستجوی منابع متوقف شد."}catch(e:Exception){message="خطا: "+(e.message?:"نامشخص")}finally{scanning=false;job=null}}
                     }
                 },enabled=!scanning,modifier=Modifier.fillMaxWidth()){Text(if(searchProtocol=="همه")"جستجو" else "جستجوی ${searchProtocol}")}
@@ -126,7 +142,6 @@ fun ProxyScannerScreen(){
                     OutlinedButton(onClick={clipboard.getText()?.text?.let{text=it;showImport=true}?:run{message="متن کلیپ‌بورد خالی است."}},enabled=!scanning,modifier=Modifier.weight(1f)){Text("چسباندن دستی")}
                     OutlinedButton(onClick={filePicker.launch(arrayOf("text/plain","text/*","application/octet-stream"))},enabled=!scanning,modifier=Modifier.weight(1f)){Text("فایل متنی (TXT)")}
                 }
-                Text(message,style=MaterialTheme.typography.bodySmall,maxLines=1)
                 }
                 Column(Modifier.weight(1f).fillMaxWidth().heightIn(min=screenHeight*0.5f), verticalArrangement=Arrangement.spacedBy(3.dp)){
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
@@ -144,6 +159,7 @@ fun ProxyScannerScreen(){
                     Text("منبع",style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.SemiBold)
                     listOf("همه","ورود دستی","منابع عمومی").forEach{k->FilterChip(selected=sourceFilter==k,onClick={sourceFilter=k},label={Text(k,style=MaterialTheme.typography.labelSmall)},border=null)}
                 }
+                Text(message,style=MaterialTheme.typography.bodySmall,maxLines=1,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 val visible=proxies.filter{(protocolFilter=="همه"||it.protocol==protocolFilter)&&(statusFilter=="همه"||it.status==statusFilter)&&(sourceFilter=="همه"||it.source==sourceFilter)}
                 if(visible.isEmpty())Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){Text("موردی برای نمایش نیست.")}
                 else LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)){items(visible,key={it.protocol+":"+it.address}){p->ProxyRow(p){clipboard.setText(AnnotatedString(p.address))}}}
