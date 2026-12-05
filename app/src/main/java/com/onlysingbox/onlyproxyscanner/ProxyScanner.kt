@@ -145,7 +145,8 @@ object ProxyScanner {
         var latency:Long?=null
         var download:Double?=null
         var upload:Double?=null
-        var error:String?=null
+        val errors=mutableListOf<String>()
+
         try {
             val started=System.nanoTime()
             val tunnel=openTlsTunnel(p,TEST_HOST)
@@ -176,16 +177,20 @@ object ProxyScanner {
                 download=(actual*8.0/elapsed)/1_000_000.0
                 if(download!!<=0.0)throw IOException("سرعت دانلود قابل محاسبه نیست")
             } finally { try{tunnel.close()}catch(_:Exception){} }
+        } catch(e:Exception) {
+            errors.add(e.message ?: "تست دانلود ناموفق")
+        }
 
+        try {
             val uploadTunnel=openTlsTunnel(p,TEST_HOST)
             try {
                 uploadTunnel.soTimeout=READ_TIMEOUT
-                val uploadStarted=System.nanoTime()
                 val out=uploadTunnel.getOutputStream()
                 val input=BufferedInputStream(uploadTunnel.getInputStream())
                 val body=ByteArray(UPLOAD_BYTES)
                 java.security.SecureRandom().nextBytes(body)
                 val request="POST /post HTTP/1.1\r\nHost: $TEST_HOST\r\nUser-Agent: OnlyProxyScanner/1.1\r\nContent-Type: application/octet-stream\r\nContent-Length: $UPLOAD_BYTES\r\nConnection: close\r\n\r\n"
+                val uploadStarted=System.nanoTime()
                 out.write(request.toByteArray(Charsets.US_ASCII));out.write(body);out.flush()
                 val status=parseStatus(readHttpLine(input))
                 if(status !in 200..299)throw IOException("آپلود: HTTP $status")
@@ -195,9 +200,10 @@ object ProxyScanner {
                 if(upload!!<=0.0)throw IOException("سرعت آپلود قابل محاسبه نیست")
             } finally { try{uploadTunnel.close()}catch(_:Exception){} }
         } catch(e:Exception) {
-            error=e.message ?: "خطای اتصال یا انتقال داده"
+            errors.add(e.message ?: "تست آپلود ناموفق")
         }
-        return TestResult(latency,download,upload,error)
+
+        return TestResult(latency,download,upload,errors.takeIf{it.isNotEmpty()}?.joinToString(" | "))
     }
 
     private fun parseStatus(line:String):Int =
