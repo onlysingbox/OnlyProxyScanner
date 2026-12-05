@@ -107,126 +107,191 @@ object ProxyScanner {
         }
         return out.values.toList()
     }
+    data class TestResult(val latencyMs:Long?,val downloadMbps:Double?,val uploadMbps:Double?,val error:String?=null)
+    private data class HttpResult(val status:Int,val headers:Map<String,String>,val bodyBytes:Long)
+
     suspend fun testAll(items:List<ProxyItem>,onProgress:(Int,Int)->Unit,onResult:(ProxyItem)->Unit):List<ProxyItem> = withContext(Dispatchers.IO){
-        val result=java.util.Collections.synchronizedList(mutableListOf<ProxyItem>());var done=0
-        coroutineScope{
-            items.chunked(24).forEach { batch ->
+        val result=java.util.Collections.synchronizedList(mutableListOf<ProxyItem>())
+        var done=0
+        coroutineScope {
+            items.chunked(8).forEach { batch ->
                 currentCoroutineContext().ensureActive()
-                batch.map { item -> async(Dispatchers.IO){
-                    val ms=test(item);currentCoroutineContext().ensureActive()
-                    val updated=item.copy(latency=ms,status=if(ms==null)"غیرفعال" else "فعال")
-                    result.add(updated);val n= synchronized(result){++done}
+                batch.map { item -> async(Dispatchers.IO) {
+                    val checked=runCatching { test(item) }.getOrElse { TestResult(null,null,null,it.message ?: "خطای اتصال") }
+                    currentCoroutineContext().ensureActive()
+                    val status=when {
+                        checked.latencyMs==null -> "غیرفعال"
+                        checked.downloadMbps!=null && checked.uploadMbps!=null -> "فعال"
+                        else -> "ناقص"
+                    }
+                    val updated=item.copy(latency=checked.latencyMs,downloadMbps=checked.downloadMbps,uploadMbps=checked.uploadMbps,testError=checked.error,status=status)
+                    result.add(updated)
+                    val n=synchronized(result){++done}
                     withContext(Dispatchers.Main){onResult(updated);onProgress(n,items.size)}
                 }}.awaitAll()
             }
         }
         result.toList()
     }
-    private val internetTargets=listOf("www.cloudflare.com","example.com","www.google.com")
-    private fun test(p:ProxyItem):Long?{
-        for(target in internetTargets){
-            val start=System.nanoTime()
-            val ok=try{
-                when(p.protocol){
-                    "HTTP"->http(p.host,p.port,false,target)
-                    "HTTPS"->http(p.host,p.port,true,target)
-                    "SOCKS4"->socks4(p.host,p.port,target)
-                    "SOCKS5"->socks5(p.host,p.port,target)
-                    else->false
+
+    private const val TEST_HOST="httpbin.org"
+    private const val TEST_PORT=443
+    private const val DOWNLOAD_BYTES=262144
+    private const val UPLOAD_BYTES=131072
+    private const val CONNECT_TIMEOUT=7000
+    private const val READ_TIMEOUT=15000
+
+    private fun test(p:ProxyItem):TestResult {
+        var latency:Long?=null
+        var download:Double?=null
+        var upload:Double?=null
+        var error:String?=null
+        try {
+            val started=System.nanoTime()
+            val tunnel=openTlsTunnel(p,TEST_HOST)
+            try {
+                tunnel.soTimeout=READ_TIMEOUT
+                val out=tunnel.getOutputStream()
+                val input=BufferedInputStream(tunnel.getInputStream())
+                val request="GET /bytes/$DOWNLOAD_BYTES HTTP/1.1\r\nHost: $TEST_HOST\r\nUser-Agent: OnlyProxyScanner/1.1\r\nAccept: application/octet-stream\r\nConnection: close\r\n\r\n"
+                out.write(request.toByteArray(Charsets.US_ASCII));out.flush()
+                val statusLine=readHttpLine(input)
+                latency=((System.nanoTime()-started)/1_000_000).coerceAtLeast(1)
+                val status=parseStatus(statusLine)
+                val headers=readHeaders(input)
+                if(status!=200)throw IOException("دانلود: HTTP $status")
+                val expected=headers["content-length"]?.toLongOrNull()
+                val transferStart=System.nanoTime()
+                var received=0L
+                val buffer=ByteArray(8192)
+                while(true){
+                    val n=input.read(buffer)
+                    if(n<0)break
+                    received+=n
+                    if(received>DOWNLOAD_BYTES+65536L)break
                 }
-            }catch(_:Exception){false}
-            if(ok)return (System.nanoTime()-start)/1_000_000
+                val elapsed=((System.nanoTime()-transferStart)/1_000_000_000.0).coerceAtLeast(0.001)
+                val actual=expected ?: received
+                if(actual<DOWNLOAD_BYTES || received<DOWNLOAD_BYTES)throw IOException("دریافت ناقص: $received بایت")
+                download=(actual*8.0/elapsed)/1_000_000.0
+                if(download!!<=0.0)throw IOException("سرعت دانلود قابل محاسبه نیست")
+            } finally { try{tunnel.close()}catch(_:Exception){} }
+
+            val uploadStarted=System.nanoTime()
+            val uploadTunnel=openTlsTunnel(p,TEST_HOST)
+            try {
+                uploadTunnel.soTimeout=READ_TIMEOUT
+                val out=uploadTunnel.getOutputStream()
+                val input=BufferedInputStream(uploadTunnel.getInputStream())
+                val body=ByteArray(UPLOAD_BYTES)
+                java.security.SecureRandom().nextBytes(body)
+                val request="POST /post HTTP/1.1\r\nHost: $TEST_HOST\r\nUser-Agent: OnlyProxyScanner/1.1\r\nContent-Type: application/octet-stream\r\nContent-Length: $UPLOAD_BYTES\r\nConnection: close\r\n\r\n"
+                out.write(request.toByteArray(Charsets.US_ASCII));out.write(body);out.flush()
+                val status=parseStatus(readHttpLine(input))
+                if(status !in 200..299)throw IOException("آپلود: HTTP $status")
+                readHeaders(input)
+                val elapsed=((System.nanoTime()-uploadStarted)/1_000_000_000.0).coerceAtLeast(0.001)
+                upload=(UPLOAD_BYTES*8.0/elapsed)/1_000_000.0
+                if(upload!!<=0.0)throw IOException("سرعت آپلود قابل محاسبه نیست")
+            } finally { try{uploadTunnel.close()}catch(_:Exception){} }
+        } catch(e:Exception) {
+            error=e.message ?: "خطای اتصال یا انتقال داده"
         }
-        return null
+        return TestResult(latency,download,upload,error)
     }
-    private const val TARGET_PORT=443
-    private fun socket(host:String,port:Int)=Socket().apply{connect(InetSocketAddress(host,port),4500);soTimeout=6500}
-    private fun readHttpLine(input:InputStream):String{
+
+    private fun parseStatus(line:String):Int =
+        Regex("HTTP/1\\.[01] ([0-9]{3})(?: .*)?").matchEntire(line)?.groupValues?.get(1)?.toIntOrNull()
+            ?: throw IOException("پاسخ HTTP نامعتبر: $line")
+
+    private fun socket(host:String,port:Int)=Socket().apply {
+        connect(InetSocketAddress(host,port),CONNECT_TIMEOUT);soTimeout=READ_TIMEOUT;tcpNoDelay=true
+    }
+
+    private fun readHttpLine(input:InputStream):String {
         val bytes=ByteArrayOutputStream()
         while(bytes.size()<8192){
             val b=input.read()
-            if(b<0||b==10)break
+            if(b<0)break
+            if(b==10)break
             if(b!=13)bytes.write(b)
         }
+        if(bytes.size()>=8192)throw IOException("سرآیند HTTP بیش از حد طولانی است")
         return bytes.toString("US-ASCII")
     }
-    private fun tlsTunnel(raw:Socket,target:String):Boolean{
-        var tls:SSLSocket?=null
-        return try{
-            tls=(SSLSocketFactory.getDefault() as SSLSocketFactory)
-                .createSocket(raw,target,TARGET_PORT,true) as SSLSocket
-            tls.soTimeout=6500
-            tls.startHandshake()
-            val path=if(target=="www.cloudflare.com")"/cdn-cgi/trace" else "/"
-            val request="GET $path HTTP/1.1\r\nHost: $target\r\nUser-Agent: OnlyProxyScanner/1.0\r\nAccept: */*\r\nConnection: close\r\n\r\n"
-            tls.getOutputStream().write(request.toByteArray(Charsets.US_ASCII))
-            tls.getOutputStream().flush()
-            val input=BufferedInputStream(tls.getInputStream())
-            val status=readHttpLine(input)
-            val match=Regex("HTTP/1\\.[01] ([0-9]{3})(?: .*)?").matchEntire(status)?:return false
-            val code=match.groupValues[1].toIntOrNull()?:return false
-            if(code !in 200..399)return false
-            var contentLength=-1L
-            while(true){
-                val line=readHttpLine(input)
-                if(line.isEmpty())break
-                if(line.length>8192)return false
-                if(line.startsWith("Content-Length:",true))contentLength=line.substringAfter(":").trim().toLongOrNull()?:-1L
+
+    private fun readHeaders(input:InputStream):Map<String,String>{
+        val headers=linkedMapOf<String,String>()
+        var total=0
+        while(true){
+            val line=readHttpLine(input);total+=line.length
+            if(total>32768)throw IOException("سرآیند HTTP نامعتبر")
+            if(line.isEmpty())break
+            val colon=line.indexOf(':')
+            if(colon>0)headers[line.substring(0,colon).trim().lowercase()]=line.substring(colon+1).trim()
+        }
+        return headers
+    }
+
+    private fun tlsSocket(raw:Socket,host:String):SSLSocket {
+        val tls=(SSLSocketFactory.getDefault() as SSLSocketFactory).createSocket(raw,host,443,true) as SSLSocket
+        tls.soTimeout=READ_TIMEOUT
+        tls.sslParameters=tls.sslParameters.apply { endpointIdentificationAlgorithm="HTTPS" }
+        tls.startHandshake()
+        return tls
+    }
+
+    private fun openTlsTunnel(p:ProxyItem,target:String):SSLSocket {
+        var raw:Socket?=null
+        var proxySocket:Socket?=null
+        try {
+            raw=socket(p.host,p.port)
+            proxySocket=when(p.protocol){
+                "HTTP" -> raw
+                "HTTPS" -> tlsSocket(raw,p.host)
+                "SOCKS4" -> {
+                    val out=DataOutputStream(raw.getOutputStream());val input=DataInputStream(raw.getInputStream())
+                    val ipv4=InetAddress.getAllByName(target).firstOrNull{it is Inet4Address} ?: throw IOException("DNS مقصد ناموفق")
+                    out.writeByte(4);out.writeByte(1);out.writeShort(443);out.write(ipv4.address);out.writeByte(0);out.flush()
+                    val reply=ByteArray(8);input.readFully(reply)
+                    if((reply[1].toInt() and 255)!=90)throw IOException("SOCKS4 مقصد را رد کرد")
+                    raw
+                }
+                "SOCKS5" -> {
+                    val input=DataInputStream(raw.getInputStream());val out=DataOutputStream(raw.getOutputStream())
+                    out.write(byteArrayOf(5,1,0));out.flush()
+                    val greeting=ByteArray(2);input.readFully(greeting)
+                    if(greeting[0].toInt()!=5 || greeting[1].toInt()!=0)throw IOException("SOCKS5 احراز اولیه ناموفق")
+                    val domain=target.toByteArray(Charsets.US_ASCII)
+                    out.writeByte(5);out.writeByte(1);out.writeByte(0);out.writeByte(3);out.writeByte(domain.size);out.write(domain);out.writeShort(443);out.flush()
+                    val reply=ByteArray(4);input.readFully(reply)
+                    if(reply[0].toInt()!=5 || reply[1].toInt()!=0)throw IOException("SOCKS5 مقصد را رد کرد: " + (reply[1].toInt() and 255))
+                    when(reply[3].toInt() and 255){
+                        1 -> {val b=ByteArray(4);input.readFully(b)}
+                        3 -> {val b=ByteArray(input.readUnsignedByte());input.readFully(b)}
+                        4 -> {val b=ByteArray(16);input.readFully(b)}
+                        else -> throw IOException("پاسخ آدرس SOCKS5 نامعتبر")
+                    }
+                    val portBytes=ByteArray(2);input.readFully(portBytes)
+                    raw
+                }
+                else -> throw IOException("پروتکل پشتیبانی نمی‌شود")
             }
-            val hasBody=if(contentLength==0L)false else input.read()!=-1
-            hasBody || code==204
-        }catch(_:Exception){false}
-        finally{try{tls?.close()}catch(_:Exception){};try{raw.close()}catch(_:Exception){}}
-    }
-    private fun http(host:String,port:Int,proxyTls:Boolean,target:String):Boolean{
-        val raw=socket(host,port)
-        try{
-            val proxySocket:Socket=if(proxyTls){
-                (SSLSocketFactory.getDefault() as SSLSocketFactory)
-                    .createSocket(raw,host,port,true).let{it as SSLSocket}
-                    .apply{soTimeout=6500;startHandshake()}
-            }else raw
-            val request="CONNECT $target:$TARGET_PORT HTTP/1.1\r\nHost: $target:$TARGET_PORT\r\nProxy-Connection: keep-alive\r\n\r\n"
-            proxySocket.getOutputStream().write(request.toByteArray(Charsets.US_ASCII))
-            proxySocket.getOutputStream().flush()
-            val reader=BufferedReader(InputStreamReader(proxySocket.getInputStream(),Charsets.US_ASCII))
-            val status=reader.readLine()?:return false
-            if(!status.contains(" 200 "))return false
-            while(true){val line=reader.readLine()?:break;if(line.isEmpty())break}
-            return tlsTunnel(proxySocket,target)
-        }catch(e:Exception){try{raw.close()}catch(_:Exception){};return false}
-    }
-    private fun socks4(host:String,port:Int,target:String):Boolean{
-        val raw=socket(host,port)
-        try{
-            val out=DataOutputStream(raw.getOutputStream());val input=DataInputStream(raw.getInputStream())
-            out.writeByte(4);out.writeByte(1);out.writeShort(TARGET_PORT)
-            val ipv4=InetAddress.getAllByName(target).firstOrNull{it is Inet4Address}?:run{raw.close();return false};out.write(ipv4.address);out.writeByte(0);out.flush()
-            val response=ByteArray(8);input.readFully(response)
-            if((response[1].toInt() and 255)!=90){raw.close();return false}
-            return tlsTunnel(raw,target)
-        }catch(e:Exception){try{raw.close()}catch(_:Exception){};return false}
-    }
-    private fun socks5(host:String,port:Int,target:String):Boolean{
-        val raw=socket(host,port)
-        try{
-            val input=DataInputStream(raw.getInputStream());val out=DataOutputStream(raw.getOutputStream())
-            out.write(byteArrayOf(5,1,0));out.flush()
-            val greeting=ByteArray(2);input.readFully(greeting)
-            if(greeting[0].toInt()!=5||greeting[1].toInt()!=0){raw.close();return false}
-            val domain=target.toByteArray(Charsets.US_ASCII)
-            out.writeByte(5);out.writeByte(1);out.writeByte(0);out.writeByte(3)
-            out.writeByte(domain.size);out.write(domain);out.writeShort(TARGET_PORT);out.flush()
-            val header=ByteArray(4);input.readFully(header)
-            if(header[0].toInt()!=5||header[1].toInt()!=0){raw.close();return false}
-            when(header[3].toInt() and 255){
-                1->input.skipBytes(4)
-                3->input.skipBytes(input.readUnsignedByte())
-                4->input.skipBytes(16)
-                else->{raw.close();return false}
+            if(p.protocol=="HTTP" || p.protocol=="HTTPS"){
+                val out=proxySocket.getOutputStream();val input=proxySocket.getInputStream()
+                val request="CONNECT $target:443 HTTP/1.1\r\nHost: $target:443\r\nProxy-Connection: keep-alive\r\n\r\n"
+                out.write(request.toByteArray(Charsets.US_ASCII));out.flush()
+                val status=parseStatus(readHttpLine(input))
+                if(status!=200)throw IOException("پروکسی CONNECT ناموفق: $status")
+                readHeaders(input)
             }
-            input.skipBytes(2)
-            return tlsTunnel(raw,target)
-        }catch(e:Exception){try{raw.close()}catch(_:Exception){};return false}
+            val tls=tlsSocket(proxySocket,target)
+            proxySocket=null;raw=null
+            return tls
+        } catch(e:Exception) {
+            try{proxySocket?.close()}catch(_:Exception){}
+            try{raw?.close()}catch(_:Exception){}
+            throw e
+        }
     }
 }
