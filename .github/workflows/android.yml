@@ -51,7 +51,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sudo apt-get update
           sudo apt-get install -y librsvg2-bin
           mkdir -p app/src/main/res/drawable-nodpi
           rsvg-convert -w 512 -h 512 app/src/main/icon/onlyproxyscanner.svg \
@@ -70,6 +69,7 @@ jobs:
           gradle-version: '8.9'
 
       - name: Build release APK
+        timeout-minutes: 12
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -78,7 +78,7 @@ jobs:
         run: |
           set -euo pipefail
           gradle --version
-          gradle assembleRelease --no-daemon --stacktrace --console=plain
+          gradle assembleRelease --no-daemon --max-workers=2 --stacktrace --console=plain
 
       - name: Verify and rename release APK
         shell: bash
