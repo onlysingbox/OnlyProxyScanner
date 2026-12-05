@@ -246,7 +246,7 @@ fun ProxyScannerScreen(){
                     OutlinedButton(onClick={filePicker.launch(arrayOf("text/plain","text/*","application/octet-stream"))},enabled=!scanning,modifier=Modifier.weight(1f)){Text("فایل متنی (TXT)")}
                 }
                 OutlinedButton(
-                    onClick={runManualTests},
+                    onClick={runManualTests()},
                     enabled=!scanning&&proxies.any{it.source=="ورود دستی"},
                     modifier=Modifier.fillMaxWidth()
                 ){Text("بررسی پروکسی‌های دستی (${proxies.count{it.source=="ورود دستی"}})")}
