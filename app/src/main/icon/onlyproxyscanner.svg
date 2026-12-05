@@ -35,6 +35,13 @@
  <path d="M215 370 259 414" stroke="#c5eaff" stroke-width="22" stroke-linecap="round"/>
  <path d="M215 370 259 414" stroke="#147dff" stroke-width="11" stroke-linecap="round"/>
 </g>
+<!-- playing card accent for the wolf scanner identity -->
+<g transform="rotate(13 365 355)" filter="url(#glow)">
+ <rect x="326" y="292" width="82" height="116" rx="11" fill="#f7fbff" stroke="#16a8ff" stroke-width="6"/>
+ <path d="M344 314h16v20h-16z" fill="#e53958"/>
+ <path d="M365 344 348 365 365 386 382 365Z" fill="#e53958"/>
+ <path d="M394 386h-15v-18h15z" fill="#102746"/>
+</g>
 <rect x="22" y="448" width="468" height="48" rx="18" fill="#020b1e" stroke="#078bff" stroke-width="3"/>
 <text x="256" y="481" text-anchor="middle" font-family="Arial,sans-serif" font-size="29" font-weight="800" fill="#f3fbff">OnlyProxyScanner</text>
 </svg>
