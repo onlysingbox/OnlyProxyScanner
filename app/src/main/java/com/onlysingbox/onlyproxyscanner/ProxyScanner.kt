@@ -95,7 +95,7 @@ object ProxyScanner {
                         conn.setRequestProperty("User-Agent","OnlyProxyScanner/1.3")
                         BufferedReader(InputStreamReader(conn.inputStream,Charsets.UTF_8)).useLines { lines ->
                             lines.take(250).forEach { line ->
-                                currentCoroutineContext().ensureActive()
+                                sourceContext.ensureActive()
                                 val parsed=parseProxyText(line,src.protocol).firstOrNull()
                                 if(parsed!=null){
                                     val item=parsed.copy(protocol=src.protocol,source="منابع عمومی")
