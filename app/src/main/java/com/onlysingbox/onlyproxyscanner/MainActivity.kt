@@ -113,7 +113,7 @@ fun ProxyScannerScreen(){
                             val found=ProxyScanner.fetchProxies(searchProtocol);val keys=proxies.map{it.protocol+":"+it.address}.toSet()
                             val added=found.filter{it.protocol+":"+it.address !in keys}
                             proxies=(proxies+added).distinctBy{it.protocol+":"+it.address};scanned=proxies.count{it.status=="فعال"||it.status=="غیرفعال"}
-                            message="${found.size} پروکسی از منابع ${searchProtocol} پیدا شد؛ ${added.size} سرور جدید اضافه شد.";persist()
+                            val counts=found.groupingBy{it.protocol}.eachCount();message="یافت شد: HTTP ${counts["HTTP"]?:0}، HTTPS ${counts["HTTPS"]?:0}، SOCKS4 ${counts["SOCKS4"]?:0}، SOCKS5 ${counts["SOCKS5"]?:0}؛ مجموع ${found.size}، جدید ${added.size}.";persist()
                         }catch(_:CancellationException){message="جستجوی منابع متوقف شد."}catch(e:Exception){message="خطا: "+(e.message?:"نامشخص")}finally{scanning=false;job=null}}
                     }
                 },enabled=!scanning,modifier=Modifier.fillMaxWidth()){Text(if(searchProtocol=="همه")"جستجوی همه منابع" else "جستجوی ${searchProtocol}")}
