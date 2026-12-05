@@ -185,7 +185,7 @@ fun ProxyScannerScreen(){
                                             message="آزمایش اتصال اینترنت: $done از $total"
                                             persist()
                                         },{result->
-                                            proxies=if(result.status=="فعال"){
+                                            proxies=if(result.status=="فعال"||result.status=="تلگرام قطع"){
                                                 (proxies.filterNot{it.protocol==result.protocol&&it.address==result.address}+result)
                                             }else{
                                                 proxies.filterNot{it.protocol==result.protocol&&it.address==result.address}
