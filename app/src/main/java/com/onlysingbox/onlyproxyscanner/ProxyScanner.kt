@@ -107,7 +107,7 @@ object ProxyScanner {
         }
         return out.values.toList()
     }
-    data class TestResult(val latencyMs:Long?,val downloadMbps:Double?,val uploadMbps:Double?,val error:String?=null)
+    data class TestResult(val latencyMs:Long?,val downloadMbps:Double?,val uploadMbps:Double?,val error:String?=null,val internationalPassed:Int=0)
     private data class HttpResult(val status:Int,val headers:Map<String,String>,val bodyBytes:Long)
 
     suspend fun testAll(items:List<ProxyItem>,onProgress:(Int,Int)->Unit,onResult:(ProxyItem)->Unit):List<ProxyItem> = withContext(Dispatchers.IO){
@@ -121,7 +121,7 @@ object ProxyScanner {
                     currentCoroutineContext().ensureActive()
                     val status=when {
                         checked.latencyMs==null -> "غیرفعال"
-                        checked.downloadMbps!=null && checked.uploadMbps!=null -> "فعال"
+                        checked.downloadMbps!=null && checked.uploadMbps!=null && checked.internationalPassed>=2 -> "فعال"
                         else -> "ناقص"
                     }
                     val updated=item.copy(latency=checked.latencyMs,downloadMbps=checked.downloadMbps,uploadMbps=checked.uploadMbps,testError=checked.error,status=status)
@@ -203,7 +203,40 @@ object ProxyScanner {
             errors.add(e.message ?: "تست آپلود ناموفق")
         }
 
-        return TestResult(latency,download,upload,errors.takeIf{it.isNotEmpty()}?.joinToString(" | "))
+        // A speed-test endpoint alone does not prove wider international reachability.
+        val targets=listOf(
+            "www.google.com" to "/generate_204",
+            "www.cloudflare.com" to "/cdn-cgi/trace",
+            "github.com" to "/robots.txt",
+            "www.wikipedia.org" to "/robots.txt"
+        )
+        val reachable=mutableListOf<String>()
+        targets.forEach { (host,path) ->
+            try {
+                if(checkHttpsTarget(p,host,path)) reachable.add(host)
+            } catch(e:Exception) {
+                errors.add("$host: ${e.message ?: "عدم دسترسی"}")
+            }
+        }
+        errors.add("دسترسی بین‌المللی: ${reachable.size}/${targets.size} مقصد (${reachable.joinToString(", ").ifBlank { "هیچ‌کدام" }})")
+        return TestResult(latency,download,upload,errors.joinToString(" | "),reachable.size)
+    }
+
+    private fun checkHttpsTarget(p:ProxyItem,host:String,path:String):Boolean {
+        val tunnel=openTlsTunnel(p,host)
+        try {
+            tunnel.soTimeout=READ_TIMEOUT
+            val out=tunnel.getOutputStream()
+            val input=BufferedInputStream(tunnel.getInputStream())
+            val request="GET $path HTTP/1.1\\r\\nHost: $host\\r\\nUser-Agent: OnlyProxyScanner/1.2\\r\\nAccept: */*\\r\\nConnection: close\\r\\n\\r\\n"
+            out.write(request.toByteArray(Charsets.US_ASCII))
+            out.flush()
+            val status=parseStatus(readHttpLine(input))
+            readHeaders(input)
+            return status in 200..399
+        } finally {
+            try { tunnel.close() } catch(_:Exception) {}
+        }
     }
 
     private fun parseStatus(line:String):Int =
