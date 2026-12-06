@@ -232,20 +232,15 @@ fun ProxyScannerScreen(){
                     }
                     CompactDropdown("نوع پروکسی دستی",fallback,listOf("HTTP","HTTPS","SOCKS4","SOCKS5"),!scanning,modifier=Modifier.weight(0.85f),labelColor=Color(0xFF00AFA5)){k->
                         fallback=k
-                        protocolFilter=k
-                        searchProtocol=k
-                        fetchOffset=0
-                        searchPhase="FETCH"
-                        context.getSharedPreferences(PREFS_NAME,Context.MODE_PRIVATE).edit().putString("manual_protocol",k).putString("search_protocol",k).putInt("fetch_offset",0).putString("search_phase","FETCH").apply()
-                        message="نوع پروکسی دستی و جستجوی خودکار روی $k تنظیم شد."
+                        context.getSharedPreferences(PREFS_NAME,Context.MODE_PRIVATE).edit().putString("manual_protocol",k).apply()
+                        message="نوع پیش‌فرض ورود دستی روی $k تنظیم شد."
                     }
                 }
 
                 }
                 Column(Modifier.weight(1f).fillMaxWidth().heightIn(min=screenHeight*0.5f), verticalArrangement=Arrangement.spacedBy(3.dp)){
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                     Text("سرورها (${proxies.size})",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
-                    Text("نوع پروکسی",style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.SemiBold)
                 }
                 CompactDropdown("نوع پروکسی",protocolFilter,listOf("همه","HTTP","HTTPS","SOCKS4","SOCKS5"),true,compact=true){protocolFilter=it}
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
