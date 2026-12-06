@@ -91,7 +91,11 @@ object ProxyScanner {
             if(line.isBlank()||line.startsWith("#")||line.startsWith("//")) return@forEach
             val scheme=Regex("^([a-zA-Z0-9]+)://").find(line)?.groupValues?.get(1)?.lowercase()
             val protocol=when(scheme){"http"->"HTTP";"https"->"HTTPS";"socks4","socks4a"->"SOCKS4";"socks5","socks5h"->"SOCKS5";else->fallback}
-            val auth=(if(scheme!=null)line.substringAfter("://") else line).substringBefore("/").substringBefore("?").substringAfterLast("@")
+            val rawAuthority=(if(scheme!=null)line.substringAfter("://") else line).substringBefore("/").substringBefore("?")
+            val userInfo=rawAuthority.substringBeforeLast("@", "").takeIf{"@" in rawAuthority}
+            val auth=rawAuthority.substringAfterLast("@")
+            val username=userInfo?.substringBefore(":", "")?.takeIf{it.isNotEmpty()}
+            val password=userInfo?.substringAfter(":", "")?.takeIf{it.isNotEmpty()}
             val host:String; val portText:String
             if(auth.startsWith("[")){
                 val end=auth.indexOf(']')
@@ -103,7 +107,7 @@ object ProxyScanner {
             }
             val port=portText.toIntOrNull()?:return@forEach
             if(port !in 1..65535||host.isBlank()||host.any{it.isWhitespace()})return@forEach
-            out["$protocol:$host:$port"]=ProxyItem(host,port,protocol,source="ورود دستی")
+            out["$protocol:$host:$port"]=ProxyItem(host,port,protocol,source="ورود دستی",username=username,password=password)
         }
         return out.values.toList()
     }
@@ -245,7 +249,8 @@ object ProxyScanner {
             val proxy=proxySocket ?: throw IOException("پروکسی سوکت ایجاد نشد")
             val out=proxy.getOutputStream()
             val input=proxy.getInputStream()
-            val request="CONNECT $target:443 HTTP/1.1\r\nHost: $target:443\r\nProxy-Connection: keep-alive\r\n\r\n"
+            val authHeader=if(!p.username.isNullOrEmpty()) "Proxy-Authorization: Basic "+java.util.Base64.getEncoder().encodeToString("${p.username}:${p.password.orEmpty()}".toByteArray(Charsets.UTF_8))+"\r\n" else ""
+            val request="CONNECT $target:443 HTTP/1.1\r\nHost: $target:443\r\n${authHeader}Proxy-Connection: keep-alive\r\n\r\n"
             out.write(request.toByteArray(Charsets.US_ASCII));out.flush()
             val status=parseStatus(readHttpLine(input))
             if(status!=200)throw IOException("پروکسی CONNECT ناموفق: $status")
@@ -287,16 +292,30 @@ object ProxyScanner {
                 "SOCKS4" -> {
                     val out=DataOutputStream(connected.getOutputStream());val input=DataInputStream(connected.getInputStream())
                     val ipv4=InetAddress.getAllByName(target).firstOrNull{it is Inet4Address} ?: throw IOException("DNS مقصد ناموفق")
-                    out.writeByte(4);out.writeByte(1);out.writeShort(443);out.write(ipv4.address);out.writeByte(0);out.flush()
+                    out.writeByte(4);out.writeByte(1);out.writeShort(443);out.write(ipv4.address);out.write((p.username?: "").toByteArray(Charsets.ISO_8859_1));out.writeByte(0);out.flush()
                     val reply=ByteArray(8);input.readFully(reply)
                     if((reply[1].toInt() and 255)!=90)throw IOException("SOCKS4 مقصد را رد کرد")
                     connected
                 }
                 "SOCKS5" -> {
                     val input=DataInputStream(connected.getInputStream());val out=DataOutputStream(connected.getOutputStream())
-                    out.write(byteArrayOf(5,1,0));out.flush()
+                    val hasAuth=!p.username.isNullOrEmpty()
+                    out.write(if(hasAuth) byteArrayOf(5,2,0,2) else byteArrayOf(5,1,0));out.flush()
                     val greeting=ByteArray(2);input.readFully(greeting)
-                    if(greeting[0].toInt()!=5 || greeting[1].toInt()!=0)throw IOException("SOCKS5 احراز اولیه ناموفق")
+                    if(greeting[0].toInt()!=5)throw IOException("پاسخ SOCKS5 نامعتبر")
+                    when(greeting[1].toInt() and 255){
+                        0 -> Unit
+                        2 -> {
+                            val user=p.username?.toByteArray(Charsets.UTF_8)?:throw IOException("پروکسی SOCKS5 نام کاربری می‌خواهد")
+                            val pass=p.password.orEmpty().toByteArray(Charsets.UTF_8)
+                            if(user.size>255||pass.size>255)throw IOException("طول نام کاربری یا رمز SOCKS5 بیش از حد مجاز است")
+                            out.writeByte(1);out.writeByte(user.size);out.write(user);out.writeByte(pass.size);out.write(pass);out.flush()
+                            val authReply=ByteArray(2);input.readFully(authReply)
+                            if(authReply[1].toInt()!=0)throw IOException("احراز هویت SOCKS5 ناموفق")
+                        }
+                        255 -> throw IOException("پروکسی SOCKS5 روش احراز هویت مشترک ندارد")
+                        else -> throw IOException("روش احراز هویت SOCKS5 پشتیبانی نمی‌شود")
+                    }
                     val domain=target.toByteArray(Charsets.US_ASCII)
                     out.writeByte(5);out.writeByte(1);out.writeByte(0);out.writeByte(3);out.writeByte(domain.size);out.write(domain);out.writeShort(443);out.flush()
                     val reply=ByteArray(4);input.readFully(reply)
