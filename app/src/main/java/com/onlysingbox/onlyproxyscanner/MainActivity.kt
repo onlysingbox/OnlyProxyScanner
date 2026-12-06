@@ -230,11 +230,7 @@ fun ProxyScannerScreen(){
                     Button(onClick={runManualTests()},enabled=!scanning&&proxies.any{it.source=="ورود دستی"},modifier=Modifier.weight(1.15f).height(42.dp),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFF1976D2),contentColor=Color.White)){
                         Text("جستجوی دستی (${proxies.count{it.source=="ورود دستی"}})",maxLines=1,color=Color.White)
                     }
-                    CompactDropdown("نوع پروکسی دستی",fallback,listOf("HTTP","HTTPS","SOCKS4","SOCKS5"),!scanning,modifier=Modifier.weight(0.85f),labelColor=Color(0xFF00AFA5)){k->
-                        fallback=k
-                        context.getSharedPreferences(PREFS_NAME,Context.MODE_PRIVATE).edit().putString("manual_protocol",k).apply()
-                        message="نوع پیش‌فرض ورود دستی روی $k تنظیم شد."
-                    }
+                    CompactDropdown("نوع پروکسی",protocolFilter,listOf("همه","HTTP","HTTPS","SOCKS4","SOCKS5"),true,modifier=Modifier.weight(0.85f),compact=true){protocolFilter=it}
                 }
 
                 }
@@ -242,7 +238,6 @@ fun ProxyScannerScreen(){
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                     Text("سرورها (${proxies.size})",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
                 }
-                CompactDropdown("نوع پروکسی",protocolFilter,listOf("همه","HTTP","HTTPS","SOCKS4","SOCKS5"),true,compact=true){protocolFilter=it}
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                     CompactDropdown("وضعیت",statusFilter,listOf("همه","سایت تلگرام پاسخ داد","سایت تلگرام ناموفق","غیرفعال"),true,modifier=Modifier.weight(1f),compact=true){statusFilter=it}
                     CompactDropdown("منبع",sourceFilter,listOf("همه","ورود دستی","منابع عمومی"),true,modifier=Modifier.weight(1f),compact=true){sourceFilter=it}
