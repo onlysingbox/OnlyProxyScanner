@@ -129,7 +129,7 @@ fun ProxyScannerScreen(){
                 }
                 Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(3.dp)){
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-                    listOf("کل" to proxies.size, "سایت تلگرام پاسخ داد" to active, "بررسی‌شده" to finished).forEach { (label, value) ->
+                    listOf("کل" to proxies.size, "فعال" to active, "بررسی‌شده" to finished).forEach { (label, value) ->
                         Surface(
                             modifier=Modifier.weight(1f),
                             shape=RoundedCornerShape(8.dp),
@@ -209,47 +209,33 @@ fun ProxyScannerScreen(){
                                 }finally{scanning=false;job=null}
                             }
                         }
-                    },enabled=!scanning,modifier=Modifier.weight(1f)){Text("جستجو اتومات",maxLines=1)}
+                    },enabled=!scanning,modifier=Modifier.weight(1f)){Text("جستجو خودکار",maxLines=1)}
                     OutlinedButton(onClick={ProxyScanner.cancelActiveTests();job?.cancel();message="اسکن متوقف شد."},enabled=scanning,modifier=Modifier.weight(1f),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text("توقف")}
                 }
                 OutlinedButton(onClick={showClearConfirm=true},enabled=!scanning&&proxies.isNotEmpty(),modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)){Text("پاک کردن همه")}
-                Text("انتخاب نوع پروکسی برای جستجوی خودکار",style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold)
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(3.dp),verticalAlignment=Alignment.CenterVertically){
-                    listOf("همه","HTTP","HTTPS","SOCKS4","SOCKS5").forEach{k->
-                        FilterChip(
-                            selected=searchProtocol==k,
-                            onClick={
-                                if(!scanning && searchProtocol!=k){
-                                    searchProtocol=k
-                                    fetchOffset=0
-                                    searchPhase="FETCH"
-                                    context.getSharedPreferences(PREFS_NAME,Context.MODE_PRIVATE).edit()
-                                        .putString("search_protocol",k)
-                                        .putInt("fetch_offset",0)
-                                        .putString("search_phase","FETCH")
-                                        .apply()
-                                    message="جستجوی خودکار فقط برای پروتکل $k تنظیم شد."
-                                }
-                            },
-                            enabled=!scanning,
-                            label={Text(k,style=MaterialTheme.typography.labelSmall)},
-                            modifier=Modifier.weight(1f),
-                            border=null
-                        )
+                CompactDropdown("نوع پروکسی جستجو خودکار",searchProtocol,listOf("همه","HTTP","HTTPS","SOCKS4","SOCKS5"),!scanning){k->
+                    if(searchProtocol!=k){
+                        searchProtocol=k;fetchOffset=0;searchPhase="FETCH"
+                        context.getSharedPreferences(PREFS_NAME,Context.MODE_PRIVATE).edit().putString("search_protocol",k).putInt("fetch_offset",0).putString("search_phase","FETCH").apply()
+                        message="نوع جستجوی خودکار روی $k تنظیم شد."
                     }
                 }
-                Text("فقط پروتکل انتخاب‌شده دریافت و آزمایش می‌شود؛ «همه» یعنی تمام پروتکل‌ها.",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
 
                 Text("افزودن پروکسی",style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold)
                 Row(horizontalArrangement=Arrangement.spacedBy(7.dp),modifier=Modifier.fillMaxWidth()){
                     OutlinedButton(onClick={clipboard.getText()?.text?.let{text=it;showImport=true}?:run{message="متن کلیپ‌بورد خالی است."}},enabled=!scanning,modifier=Modifier.weight(1f)){Text("چسباندن دستی")}
                     OutlinedButton(onClick={filePicker.launch(arrayOf("text/plain","text/*","application/octet-stream"))},enabled=!scanning,modifier=Modifier.weight(1f)){Text("فایل متنی (TXT)")}
                 }
-                OutlinedButton(
-                    onClick={runManualTests()},
-                    enabled=!scanning&&proxies.any{it.source=="ورود دستی"},
-                    modifier=Modifier.fillMaxWidth()
-                ){Text("بررسی پروکسی‌های دستی (${proxies.count{it.source=="ورود دستی"}})")}
+                CompactDropdown("نوع پروکسی جستجوی دستی",fallback,listOf("HTTP","HTTPS","SOCKS4","SOCKS5"),!scanning){k->
+                    fallback=k
+                    protocolFilter=k
+                    searchProtocol=k
+                    fetchOffset=0
+                    searchPhase="FETCH"
+                    context.getSharedPreferences(PREFS_NAME,Context.MODE_PRIVATE).edit().putString("manual_protocol",k).putString("search_protocol",k).putInt("fetch_offset",0).putString("search_phase","FETCH").apply()
+                    message="نوع پروکسی دستی و جستجوی خودکار روی $k تنظیم شد."
+                }
+                Button(onClick={runManualTests()},enabled=!scanning&&proxies.any{it.source=="ورود دستی"},modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.tertiary)){Text("جستجوی دستی (${proxies.count{it.source=="ورود دستی"}})")}
 
                 }
                 Column(Modifier.weight(1f).fillMaxWidth().heightIn(min=screenHeight*0.5f), verticalArrangement=Arrangement.spacedBy(3.dp)){
@@ -257,52 +243,14 @@ fun ProxyScannerScreen(){
                     Text("سرورها (${proxies.size})",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
                     Text("نوع پروکسی",style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.SemiBold)
                 }
-                // Server protocol buttons stay directly under the server title.
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement=Arrangement.spacedBy(3.dp),
-                    verticalAlignment=Alignment.CenterVertically
-                ){
-                    listOf("همه","HTTP","HTTPS","SOCKS4","SOCKS5").forEach{k->
-                        FilterChip(
-                            selected=protocolFilter==k,
-                            onClick={protocolFilter=k},
-                            label={Text(k,style=MaterialTheme.typography.labelSmall)},
-                            border=null
-                        )
-                    }
-                }
-                // Status and source filters share one compact horizontal row.
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement=Arrangement.spacedBy(4.dp),
-                    verticalAlignment=Alignment.CenterVertically
-                ){
-                    Text("وضعیت",style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.SemiBold)
-                    listOf("همه","سایت تلگرام پاسخ داد","سایت تلگرام ناموفق","غیرفعال").forEach{k->
-                        FilterChip(
-                            selected=statusFilter==k,
-                            onClick={statusFilter=k},
-                            label={Text(k,style=MaterialTheme.typography.labelSmall)},
-                            border=null
-                        )
-                    }
-                    Spacer(Modifier.width(4.dp))
-                    Text("منبع",style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.SemiBold)
-                    listOf("همه","ورود دستی","منابع عمومی").forEach{k->
-                        FilterChip(
-                            selected=sourceFilter==k,
-                            onClick={sourceFilter=k},
-                            label={Text(k,style=MaterialTheme.typography.labelSmall)},
-                            border=null
-                        )
-                    }
-                }
+                CompactDropdown("نوع پروکسی",protocolFilter,listOf("همه","HTTP","HTTPS","SOCKS4","SOCKS5"),true){protocolFilter=it}
+                CompactDropdown("وضعیت",statusFilter,listOf("همه","سایت تلگرام پاسخ داد","سایت تلگرام ناموفق","غیرفعال"),true){statusFilter=it}
+                CompactDropdown("منبع",sourceFilter,listOf("همه","ورود دستی","منابع عمومی"),true){sourceFilter=it}
                 Text(message,style=MaterialTheme.typography.bodySmall,maxLines=1,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 val visible=proxies.filter{(protocolFilter=="همه"||it.protocol==protocolFilter)&&(statusFilter=="همه"||it.status==statusFilter)&&(sourceFilter=="همه"||it.source==sourceFilter)}.sortedWith(compareBy<ProxyItem>({when(it.status){"سایت تلگرام پاسخ داد"->0;"سایت تلگرام ناموفق"->1;"غیرفعال"->2;else->3}},{it.latency?:Long.MAX_VALUE}))
                 if(visible.isEmpty())Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){Text("موردی برای نمایش نیست.")}
                 else LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)){items(visible,key={it.protocol+":"+it.address}){p->ProxyRow(p){clipboard.setText(AnnotatedString(p.address))}}}
-                Text("تست URL از مسیر پروکسی است، نه پینگ ICMP. پاسخ سایت تلگرام به معنی کارکرد اپ تلگرام نیست؛ اپ باید جداگانه روی گوشی آزمایش شود.",style=MaterialTheme.typography.labelSmall)
+                Text("تست اتصال از مسیر پروکسی و زمان پاسخ URL.",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text("پروکسی عمومی ناشناس قابل اعتماد نیست؛ اطلاعات حساس ارسال نکنید.",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.error,maxLines=1)
             }
@@ -332,12 +280,32 @@ fun ProxyScannerScreen(){
 @Composable
 fun StatCard(label:String,value:String,modifier:Modifier=Modifier){Card(modifier,shape=RoundedCornerShape(12.dp)){Column(Modifier.padding(10.dp)){Text(label,style=MaterialTheme.typography.labelMedium);Text(value,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)}}}
 @Composable
+fun CompactDropdown(label:String,value:String,options:List<String>,enabled:Boolean=true,onSelect:(String)->Unit){
+    var expanded by remember{mutableStateOf(false)}
+    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(2.dp)){
+        Text(label,style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.SemiBold,color=MaterialTheme.colorScheme.primary)
+        Box{
+            OutlinedButton(onClick={expanded=true},enabled=enabled,modifier=Modifier.fillMaxWidth(),contentPadding=PaddingValues(horizontal=12.dp,vertical=5.dp),shape=RoundedCornerShape(10.dp)){
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
+                    Text(value,style=MaterialTheme.typography.bodySmall,fontWeight=FontWeight.Medium)
+                    Text("⌄",style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.primary)
+                }
+            }
+            DropdownMenu(expanded=expanded,onDismissRequest={expanded=false},modifier=Modifier.fillMaxWidth(0.82f)){
+                options.forEach{option->DropdownMenuItem(text={Text(option)},onClick={expanded=false;onSelect(option)})}
+            }
+        }
+    }
+}
+
+@Composable
 fun ProxyRow(item:ProxyItem,onCopy:()->Unit){Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(10.dp)){Row(Modifier.fillMaxWidth().padding(9.dp),verticalAlignment=Alignment.CenterVertically){
     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
         Text(item.address,fontWeight=FontWeight.SemiBold)
-        Text(item.protocol+" • "+item.status+" • "+item.source,style=MaterialTheme.typography.labelSmall)
-        Text("پینگ URL: "+(item.latency?.let{"$it ms"}?:"ناموفق")+"  |  "+when(item.status){"سایت تلگرام پاسخ داد"->"سایت تلگرام پاسخ داد؛ اپ تلگرام تأیید نشده";"سایت تلگرام ناموفق"->"اینترنت خارجی وصل؛ سایت تلگرام ناموفق";"غیرفعال"->"اتصال سایت‌های آزمایش ناموفق";else->"بررسی‌نشده"},style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Medium)
-        if(!item.testError.isNullOrBlank())Text(item.testError,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.error,maxLines=2)
+        Text(item.protocol+" • "+item.source,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        val statusLabel=when(item.status){"سایت تلگرام پاسخ داد"->"فعال";"سایت تلگرام ناموفق"->"اینترنت خارجی، تلگرام ناموفق";"غیرفعال"->"غیرفعال";else->"بررسی‌نشده"}
+        Text("وضعیت: $statusLabel  •  پاسخ URL: "+(item.latency?.let{"$it ms"}?:"ناموفق"),style=MaterialTheme.typography.labelSmall,fontWeight=FontWeight.Medium,color=when(item.status){"سایت تلگرام پاسخ داد"->MaterialTheme.colorScheme.primary;"غیرفعال"->MaterialTheme.colorScheme.error;else->MaterialTheme.colorScheme.onSurface})
+        if(!item.testError.isNullOrBlank()&&item.status!="سایت تلگرام پاسخ داد")Text(item.testError,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1)
     }
     Column(horizontalAlignment=Alignment.End){Text(item.latency?.let{"$it ms"}?:"—",fontWeight=FontWeight.Bold);TextButton(onClick=onCopy){Text("کپی IP:PORT")}}
 }}}
