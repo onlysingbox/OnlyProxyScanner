@@ -67,7 +67,7 @@ fun ProxyScannerScreen(){
     var showClearConfirm by remember{mutableStateOf(false)}
     var showImport by remember{mutableStateOf(false)}
     var text by remember{mutableStateOf("")}
-    var fallback by remember{mutableStateOf("HTTP")}
+    var fallback by remember{mutableStateOf(context.getSharedPreferences(PREFS_NAME,Context.MODE_PRIVATE).getString("manual_protocol","HTTP")?: "HTTP")}
     var expanded by remember{mutableStateOf(false)}
     val scope= rememberCoroutineScope();val clipboard=LocalClipboardManager.current
     val filePicker= rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
@@ -311,11 +311,11 @@ fun ProxyScannerScreen(){
     if(showClearConfirm)AlertDialog(onDismissRequest={showClearConfirm=false},title={Text("پاک کردن همه سرورها؟")},text={Text("تمام سرورهای دستی و منابع عمومی و نتایج آزمایش از فهرست حذف می‌شوند.")},confirmButton={TextButton(onClick={proxies=emptyList();scanned=0;persist();message="همه سرورها پاک شدند.";showClearConfirm=false}){Text("پاک کردن همه")}},dismissButton={TextButton(onClick={showClearConfirm=false}){Text("انصراف")}})
     if(showImport)AlertDialog(onDismissRequest={showImport=false},title={Text("ورود پروکسی از هر منبع")},text={
         Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
-            Text("هر خط یک آدرس؛ پیشوند پروتکل به‌صورت خودکار تشخیص داده می‌شود. برای IP:PORT نوع پیش‌فرض را انتخاب کنید.")
+            Text("نوع پروکسی را قبل از وارد کردن انتخاب کنید. آدرس‌های بدون پیشوند مثل IP:PORT دقیقاً با همین نوع ثبت و آزمایش می‌شوند؛ اگر آدرس پیشوندی مثل socks5:// داشته باشد، نوع داخل آدرس ملاک است.")
             Box{
-                OutlinedButton(onClick={expanded=true}){Text(fallback)}
+                OutlinedButton(onClick={expanded=true}){Text("نوع انتخاب‌شده: $fallback")}
                 DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){
-                    listOf("HTTP","HTTPS","SOCKS4","SOCKS5").forEach{p->DropdownMenuItem(text={Text(p)},onClick={fallback=p;expanded=false})}
+                    listOf("HTTP","HTTPS","SOCKS4","SOCKS5").forEach{p->DropdownMenuItem(text={Text(p)},onClick={fallback=p;context.getSharedPreferences(PREFS_NAME,Context.MODE_PRIVATE).edit().putString("manual_protocol",p).apply();expanded=false})}
                 }
             }
             OutlinedTextField(value=text,onValueChange={text=it},modifier=Modifier.fillMaxWidth().heightIn(min=140.dp,max=260.dp),minLines=5,placeholder={Text("192.0.2.1:8080\\nsocks5://192.0.2.2:1080")})
@@ -324,7 +324,8 @@ fun ProxyScannerScreen(){
         val parsed=ProxyScanner.parseProxyText(text,fallback);val keys=proxies.map{it.protocol+":"+it.address}.toSet()
         val added=parsed.filter{it.protocol+":"+it.address !in keys}
         proxies=(proxies+added).distinctBy{it.protocol+":"+it.address};scanned=proxies.count{it.status=="سایت تلگرام پاسخ داد"||it.status=="سایت تلگرام ناموفق"||it.status=="غیرفعال"}
-        persist();message="${parsed.size} مورد شناسایی شد؛ ${added.size} مورد جدید اضافه شد.";text="";showImport=false
+        if(parsed.isNotEmpty()){protocolFilter=if(parsed.map{it.protocol}.distinct().size==1)parsed.first().protocol else "همه";sourceFilter="ورود دستی"}
+        persist();message="${parsed.size} مورد با نوع ${parsed.map{it.protocol}.distinct().joinToString()} شناسایی شد؛ ${added.size} مورد جدید اضافه شد. نوع انتخابی فقط برای آدرس‌های بدون پیشوند استفاده می‌شود.";text="";showImport=false
     }){Text("وارد کردن و تفکیک")}},dismissButton={TextButton(onClick={showImport=false}){Text("انصراف")}})
 }
 
