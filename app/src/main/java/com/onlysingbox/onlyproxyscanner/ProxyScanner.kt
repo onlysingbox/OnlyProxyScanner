@@ -187,7 +187,7 @@ object ProxyScanner {
             }
         }
         if(telegramSiteLatency!=null) {
-            return TestResult(telegramSiteLatency,null,null,"سایت تلگرام پاسخ HTTP معتبر داد؛ اتصال اپ تلگرام با این تست تأیید نمی‌شود.",2)
+            return TestResult(telegramSiteLatency,null,null,null,2)
         }
         if(genericLatency!=null) {
             return TestResult(genericLatency,null,null,"اینترنت خارجی وصل است؛ سایت تلگرام پاسخ نداد و اپ تلگرام آزمایش نشده است.",1)
