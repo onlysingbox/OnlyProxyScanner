@@ -31,7 +31,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class ProxyItem(val host:String,val port:Int,val protocol:String,val latency:Long?=null,val status:String="در انتظار",val source:String="منابع عمومی",val downloadMbps:Double?=null,val uploadMbps:Double?=null,val testError:String?=null){
+data class ProxyItem(val host:String,val port:Int,val protocol:String,val latency:Long?=null,val status:String="در انتظار",val source:String="منابع عمومی",val downloadMbps:Double?=null,val uploadMbps:Double?=null,val testError:String?=null,val username:String?=null,val password:String?=null){
     val address:String get()="$host:$port"
 }
 private const val PREFS_NAME="only_proxy_scanner_state"
@@ -39,12 +39,12 @@ private fun loadSaved(context:Context):Pair<List<ProxyItem>,Int>{
     val prefs=context.getSharedPreferences(PREFS_NAME,Context.MODE_PRIVATE);val items=mutableListOf<ProxyItem>()
     try{val a=JSONArray(prefs.getString("items","[]")?:"[]");for(i in 0 until a.length()){
         val o=a.optJSONObject(i)?:continue
-        items+=ProxyItem(o.optString("host"),o.optInt("port"),o.optString("protocol","HTTP"),if(o.isNull("latency"))null else o.optLong("latency"),o.optString("status","در انتظار"),o.optString("source","منابع عمومی"),if(o.isNull("downloadMbps"))null else o.optDouble("downloadMbps"),if(o.isNull("uploadMbps"))null else o.optDouble("uploadMbps"),if(o.isNull("testError"))null else o.optString("testError"))
+        items+=ProxyItem(o.optString("host"),o.optInt("port"),o.optString("protocol","HTTP"),if(o.isNull("latency"))null else o.optLong("latency"),o.optString("status","در انتظار"),o.optString("source","منابع عمومی"),if(o.isNull("downloadMbps"))null else o.optDouble("downloadMbps"),if(o.isNull("uploadMbps"))null else o.optDouble("uploadMbps"),if(o.isNull("testError"))null else o.optString("testError"),if(o.isNull("username"))null else o.optString("username"),if(o.isNull("password"))null else o.optString("password"))
     }}catch(_:Exception){}
     return items to prefs.getInt("scanned",items.count{it.status=="سایت تلگرام پاسخ داد"||it.status=="سایت تلگرام ناموفق"||it.status=="غیرفعال"})
 }
 private fun saveSaved(context:Context,items:List<ProxyItem>,scanned:Int){
-    val a=JSONArray();items.forEach{p->a.put(JSONObject().apply{put("host",p.host);put("port",p.port);put("protocol",p.protocol);put("latency",p.latency?:JSONObject.NULL);put("status",p.status);put("source",p.source);put("downloadMbps",p.downloadMbps?:JSONObject.NULL);put("uploadMbps",p.uploadMbps?:JSONObject.NULL);put("testError",p.testError?:JSONObject.NULL)})}
+    val a=JSONArray();items.forEach{p->a.put(JSONObject().apply{put("host",p.host);put("port",p.port);put("protocol",p.protocol);put("latency",p.latency?:JSONObject.NULL);put("status",p.status);put("source",p.source);put("downloadMbps",p.downloadMbps?:JSONObject.NULL);put("uploadMbps",p.uploadMbps?:JSONObject.NULL);put("testError",p.testError?:JSONObject.NULL);put("username",p.username?:JSONObject.NULL);put("password",p.password?:JSONObject.NULL)})}
     context.getSharedPreferences(PREFS_NAME,Context.MODE_PRIVATE).edit().putString("items",a.toString()).putInt("scanned",scanned).apply()
 }
 class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);setContent{MaterialTheme{ProxyScannerScreen()}}}}
@@ -323,7 +323,7 @@ fun ProxyScannerScreen(){
     },confirmButton={TextButton(onClick={
         val parsed=ProxyScanner.parseProxyText(text,fallback);val keys=proxies.map{it.protocol+":"+it.address}.toSet()
         val added=parsed.filter{it.protocol+":"+it.address !in keys}
-        proxies=(proxies+added).distinctBy{it.protocol+":"+it.address};scanned=proxies.count{it.status=="سایت تلگرام پاسخ داد"||it.status=="سایت تلگرام ناموفق"||it.status=="غیرفعال"}
+        proxies=(proxies+added).distinctBy{it.protocol+":"+it.address};if(added.isNotEmpty()){protocolFilter=added.first().protocol;fallback=added.first().protocol;context.getSharedPreferences(PREFS_NAME,Context.MODE_PRIVATE).edit().putString("manual_protocol",fallback).apply()};scanned=proxies.count{it.status=="سایت تلگرام پاسخ داد"||it.status=="سایت تلگرام ناموفق"||it.status=="غیرفعال"}
         if(parsed.isNotEmpty()){protocolFilter=if(parsed.map{it.protocol}.distinct().size==1)parsed.first().protocol else "همه";sourceFilter="ورود دستی"}
         persist();message="${parsed.size} مورد با نوع ${parsed.map{it.protocol}.distinct().joinToString()} شناسایی شد؛ ${added.size} مورد جدید اضافه شد. نوع انتخابی فقط برای آدرس‌های بدون پیشوند استفاده می‌شود.";text="";showImport=false
     }){Text("وارد کردن و تفکیک")}},dismissButton={TextButton(onClick={showImport=false}){Text("انصراف")}})
